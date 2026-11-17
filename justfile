@@ -8,7 +8,7 @@ default:
 
 # Build the release app
 build:
-    cargo build --release -q -p rimstack-app
+    cargo build --release -p rimstack-app
 
 # Build and open RimStack on the installed mods
 run *args: build
@@ -16,7 +16,7 @@ run *args: build
 
 # Run with gpui-fast's developer tools: Ctrl+Alt+Shift+F frame times over the window, Ctrl+Alt+Shift+I the inspector
 dev *args:
-    cargo build --release -q -p rimstack-app --features profiler,inspector
+    cargo build --release -p rimstack-app --features profiler,inspector
     {{app}} {{args}}
 
 # Open on 2,300 made-up mods instead of the installed ones
@@ -29,11 +29,11 @@ fmt:
 
 # Clippy on every target
 lint:
-    cargo clippy --release -q --all-targets
+    cargo clippy --release --all-targets
 
 # Both crates' tests, on the release build's profile; `just test list::` runs those matching a name
 test *filter:
-    cargo test --release --workspace -q {{filter}}
+    cargo test --release --workspace {{filter}}
 
 # The package for this system, into target/packages: an AppImage, a zip and installer, or a dmg
 package:
@@ -70,7 +70,7 @@ languages:
 shot out *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    cargo build --release -q -p rimstack-app --example shot
+    cargo build --release -p rimstack-app --example shot
     scratch="$(realpath "$(mktemp -d -p target)")"
     trap 'rm -rf "$scratch"' EXIT
     XDG_CONFIG_HOME="$scratch/settings" XDG_DATA_HOME="$scratch/data" target/release/examples/shot {{out}} {{args}}
@@ -80,7 +80,7 @@ shot out *args:
 shot-fx out theme="rim" scale="1" *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    cargo build --release -q -p rimstack-app --example shot
+    cargo build --release -p rimstack-app --example shot
     scratch="$(realpath "$(mktemp -d -p target)")"
     trap 'rm -rf "$scratch"' EXIT
     tools/fixture-game.sh "$scratch/fx" >/dev/null
@@ -103,7 +103,7 @@ scroll: build
 
 # What drawing the scrolling load order costs per frame, with no screen to wait on
 scroll-cost:
-    cargo test --release -q -p rimstack-app scroll_cost -- --ignored --nocapture 2>&1 | grep scroll_cost
+    cargo test --release -p rimstack-app scroll_cost -- --ignored --nocapture 2>&1 | grep scroll_cost
 
 # A release: the version in Cargo.toml and Cargo.lock, `just ready`, the commit and its tag; pushing them stays by hand
 release version:
@@ -115,7 +115,7 @@ release version:
     [ -z "$(git status --porcelain)" ] || { echo "the working tree has changes"; exit 1; }
     ! git rev-parse -q --verify "refs/tags/v$v" > /dev/null || { echo "v$v exists already"; exit 1; }
     perl -pi -e 's/^version = ".*"/version = "'"$v"'"/ if !$done && /^version = / && ++$done' Cargo.toml
-    cargo update -q --workspace
+    cargo update --workspace
     just ready
     git commit -q -am "RimStack $v"
     git tag "v$v"
