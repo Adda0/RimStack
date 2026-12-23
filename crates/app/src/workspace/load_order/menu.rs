@@ -61,6 +61,12 @@ pub enum Action {
         ids: Vec<ModId>,
         tagged: Vec<ModId>,
     },
+    /// A copy kept before the Workshop updated the mod, by that update's time.
+    RestoreKept {
+        mod_id: ModId,
+        updated: u64,
+        ask: Ask,
+    },
 }
 
 /// A mod to move to the bin, with what the question names.
@@ -522,6 +528,38 @@ impl LoadOrder {
                 "download",
                 action,
             ));
+        }
+        if let Some(id) = at.id {
+            let kept = app.kept_copies_of(id);
+            if !kept.is_empty() {
+                group.push(Entry::title(say!("Kept copies")));
+            }
+            let local = app.paths().local_mods().unwrap_or_default();
+            for updated in kept {
+                let day = crate::workspace::logs::day(updated);
+                let ask = Ask {
+                    title: say!("Restore the copy of {}", day.clone()),
+                    lines: vec![
+                        Line::Said(say!(
+                            "Kept before a launch the Workshop's update reached. It is copied into the game's Mods folder, where a copy wins over Steam's newer one:"
+                        )),
+                        Line::Path {
+                            path: local.to_string_lossy().into_owned(),
+                        },
+                    ],
+                    label: say!("Restore"),
+                };
+                let action = Action::RestoreKept {
+                    mod_id: id,
+                    updated,
+                    ask,
+                };
+                group.push(Entry::item(
+                    say!("Restore the copy of {}", day),
+                    "history",
+                    action,
+                ));
+            }
         }
         group
     }

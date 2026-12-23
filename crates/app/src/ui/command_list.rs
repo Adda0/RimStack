@@ -90,7 +90,7 @@ impl Shell {
         let list = mods.list.read(cx);
         let mut all = Vec::new();
         let setting = say!("Setting");
-        let settings: [(Sentence, Part); 27] = [
+        let settings: [(Sentence, Part); 28] = [
             (say!("RimWorld folder"), Part::Game),
             (say!("Config and saves folder"), Part::Game),
             (say!("Workshop mods folder"), Part::Game),
@@ -115,6 +115,7 @@ impl Shell {
             (say!("Show mature mods"), Part::Key),
             (say!("Verify game files with Steam"), Part::RimStack),
             (say!("Set aside mod settings"), Part::RimStack),
+            (say!("Kept mod copies, MB"), Part::RimStack),
             (say!("Original load order"), Part::RimStack),
             (say!("RimStack data folder"), Part::RimStack),
             (say!("Version and licence"), Part::RimStack),
