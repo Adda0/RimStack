@@ -76,7 +76,10 @@ fn groups() -> Vec<(Sentence, Vec<(Sentence, Sentence)>)> {
                 (Sentence::Plain("?".into()), say!("Show shortcuts")),
                 (say!("Left, Right"), say!("Switch options or tabs")),
                 (say!("Tab"), say!("Next control")),
-                (say!("Esc"), say!("Close, cancel or clear selection")),
+                (
+                    say!("Esc"),
+                    say!("Close, cancel, discard a sort preview, clear selection"),
+                ),
             ],
         ),
         (
