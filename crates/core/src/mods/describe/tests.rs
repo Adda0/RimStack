@@ -18,6 +18,7 @@ fn a_mod_is_warned_for_its_version_when_one_of_its_problems_is_trusted_away() {
         fix,
         key: String::new(),
         kind: TroubleKind::GameVersion,
+        items: Vec::new(),
     };
     assert!(warned_for_version(&[
         trouble(Fix::None),
@@ -222,6 +223,7 @@ fn an_ignored_problem_is_taken_out_and_an_incompatibility_from_both_sides() {
             crate::rimworld::id::fold(&library.active[with].id)
         ),
         kind: TroubleKind::Incompatible,
+        items: Vec::new(),
     };
     found[0].push(not_with(1));
     found[1].push(not_with(0));
@@ -300,6 +302,7 @@ fn problems_are_counted_by_what_solves_them() {
         fix,
         key: String::new(),
         kind: TroubleKind::GameVersion,
+        items: Vec::new(),
     };
     let needs = |id: &str| trouble(true, Fix::Activate(id.to_string()));
     let counted = tally(&[
