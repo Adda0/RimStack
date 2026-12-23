@@ -217,8 +217,7 @@ impl App {
                 say_n!(
                     added.len(),
                     "Added {} mod to the list",
-                    "Added {} mods to the list",
-                    added.len()
+                    "Added {} mods to the list"
                 )
             }),
             refusal: refused.map(|why| match why {
@@ -229,8 +228,7 @@ impl App {
                 say_n!(
                     unknown.len(),
                     "Skipped {} requirement missing from the database",
-                    "Skipped {} requirements missing from the database",
-                    unknown.len()
+                    "Skipped {} requirements missing from the database"
                 )
             }),
             added,

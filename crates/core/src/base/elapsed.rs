@@ -22,22 +22,22 @@ pub fn ago(seconds: u64) -> Sentence {
     }
     if seconds < HOURS_FROM {
         let n = count(MINUTE);
-        return say_n!(n, "{} minute ago", "{} minutes ago", n);
+        return say_n!(n, "{} minute ago", "{} minutes ago");
     }
     if seconds < DAYS_FROM {
         let n = count(HOUR);
-        return say_n!(n, "{} hour ago", "{} hours ago", n);
+        return say_n!(n, "{} hour ago", "{} hours ago");
     }
     if seconds < MONTHS_FROM {
         let n = count(DAY);
-        return say_n!(n, "{} day ago", "{} days ago", n);
+        return say_n!(n, "{} day ago", "{} days ago");
     }
     if seconds < YEARS_FROM {
         let n = count(MONTH);
-        return say_n!(n, "{} month ago", "{} months ago", n);
+        return say_n!(n, "{} month ago", "{} months ago");
     }
     let n = count(YEAR);
-    say_n!(n, "{} year ago", "{} years ago", n)
+    say_n!(n, "{} year ago", "{} years ago")
 }
 
 /// `ago` in as few letters, for a column too narrow for it: "3 hrs".
@@ -48,22 +48,22 @@ pub fn ago_short(seconds: u64) -> Sentence {
     }
     if seconds < HOURS_FROM {
         let n = count(MINUTE);
-        return say_n!(n, "{} minute", "{} minutes", n);
+        return say_n!(n, "{} minute", "{} minutes");
     }
     if seconds < DAYS_FROM {
         let n = count(HOUR);
-        return say_n!(n, "{} hour", "{} hours", n);
+        return say_n!(n, "{} hour", "{} hours");
     }
     if seconds < MONTHS_FROM {
         let n = count(DAY);
-        return say_n!(n, "{} day", "{} days", n);
+        return say_n!(n, "{} day", "{} days");
     }
     if seconds < YEARS_FROM {
         let n = count(MONTH);
-        return say_n!(n, "{} month", "{} months", n);
+        return say_n!(n, "{} month", "{} months");
     }
     let n = count(YEAR);
-    say_n!(n, "{} year", "{} years", n)
+    say_n!(n, "{} year", "{} years")
 }
 
 /// As `ago_short`, its units cut to a few letters, for a column too narrow for their words.
@@ -74,18 +74,18 @@ pub fn ago_shortest(seconds: u64) -> Sentence {
     }
     if seconds < HOURS_FROM {
         let n = count(MINUTE);
-        return say_n!(n, "{} min", "{} mins", n);
+        return say_n!(n, "{} min", "{} mins");
     }
     if seconds < DAYS_FROM {
         let n = count(HOUR);
-        return say_n!(n, "{} hr", "{} hrs", n);
+        return say_n!(n, "{} hr", "{} hrs");
     }
     if seconds < YEARS_FROM {
         let n = count(MONTH);
-        return say_n!(n, "{} mo", "{} mos", n);
+        return say_n!(n, "{} mo", "{} mos");
     }
     let n = count(YEAR);
-    say_n!(n, "{} yr", "{} yrs", n)
+    say_n!(n, "{} yr", "{} yrs")
 }
 
 const UNIT_ENDS: [u64; 5] = [HOURS_FROM, DAYS_FROM, MONTHS_FROM, YEARS_FROM, 100 * YEAR];

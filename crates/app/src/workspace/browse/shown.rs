@@ -252,8 +252,7 @@ impl Shown {
             rimstack_core::say_n!(
                 unknown_requirements.len(),
                 "Skipped {} requirement missing from the database",
-                "Skipped {} requirements missing from the database",
-                unknown_requirements.len()
+                "Skipped {} requirements missing from the database"
             )
         });
         row.stars = stars_of(details.and_then(|d| d.votes));
