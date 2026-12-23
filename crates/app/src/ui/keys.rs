@@ -117,10 +117,17 @@ fn groups() -> Vec<(Sentence, Vec<(Sentence, Sentence)>)> {
             say!("Mod lists"),
             vec![
                 (say!("Up, Down"), say!("Select the mod above or below")),
-                (say!("Enter"), say!("Activate or deactivate")),
+                (
+                    say!("Enter"),
+                    say!("Activate or deactivate the selected mods"),
+                ),
                 (
                     say!("Alt + Up, Alt + Down"),
-                    say!("Move up or down one place"),
+                    say!("Move the selected mods one place"),
+                ),
+                (
+                    say!("Alt + Home, Alt + End"),
+                    say!("To the top or the bottom of their category"),
                 ),
                 (
                     say!("Shift + click, Shift + Up, Shift + Down"),
