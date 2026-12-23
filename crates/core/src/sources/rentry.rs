@@ -193,6 +193,7 @@ mod tests {
         Entry {
             name: name.into(),
             package_id: id.into(),
+            workshop_id: None,
             url: url.map(String::from),
         }
     }
