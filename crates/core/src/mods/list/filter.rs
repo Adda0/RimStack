@@ -2,9 +2,10 @@ use super::offers::{split_terms, unquoted};
 use super::{Mod, Side, flag};
 use crate::mods::facts::{Facts, Has};
 
-/// `wanted` is lower case.
+/// `wanted` is lower case, its spaces typed as `_`.
 pub(super) fn tagged(tags: &[String], wanted: &str) -> bool {
-    tags.iter().any(|t| t.to_lowercase().starts_with(wanted))
+    tags.iter()
+        .any(|t| t.to_lowercase().replace(' ', "_").starts_with(wanted))
 }
 
 fn years_ago(years: u64) -> u64 {
@@ -57,8 +58,8 @@ impl Filter {
 
     fn take(&mut self, term: &str) {
         match term.split_once(':').map(|(kind, of)| (kind, unquoted(of))) {
-            Some(("author", name)) if !name.is_empty() => self.authors.push(name.to_string()),
-            Some(("tag", label)) if !label.is_empty() => self.tags.push(label.to_string()),
+            Some(("author", name)) if !name.is_empty() => self.authors.push(name.replace(' ', "_")),
+            Some(("tag", label)) if !label.is_empty() => self.tags.push(label.replace(' ', "_")),
             Some(("version", game)) if !game.is_empty() => self.versions.push(game.to_string()),
             Some(("is", "local")) => self.local = true,
             Some(("is", "workshop")) => self.workshop = true,
@@ -147,7 +148,8 @@ impl Filter {
         if self.reads_own_facts() && !facts.is_some_and(read) {
             return false;
         }
-        let author = || m.author.to_lowercase();
+        // A space, which would end the term, is typed as `_`.
+        let author = || m.author.to_lowercase().replace(' ', "_");
         self.words.iter().all(|w| haystack.contains(w))
             && self.authors.iter().all(|a| author().contains(a))
             && self.tags.iter().all(|wanted| tagged(&m.tags, wanted))

@@ -5,7 +5,7 @@ use gpui::{
 };
 
 /// What a field is told, for a view to take before it.
-pub use gpui_base::input::{Backspace, Escape};
+pub use gpui_base::input::{Backspace, Enter, Escape};
 
 /// A key held with Command on macOS and Ctrl elsewhere, as GPUI names it.
 #[macro_export]

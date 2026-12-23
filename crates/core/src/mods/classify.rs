@@ -19,6 +19,13 @@ pub struct Kinds {
     pub made: Option<Made>,
 }
 
+impl Kinds {
+    /// Only a Languages folder, no other content.
+    pub fn only_languages(self) -> bool {
+        self.languages && !self.defs && !self.patches && !self.assemblies && !self.textures
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Standing {
     pub official: bool,
