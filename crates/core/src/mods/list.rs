@@ -129,6 +129,8 @@ pub struct Mod {
     /// The mod that keeps it out of `filed`: one that loads after it where `category` is an
     /// earlier one, before it where a later one.
     pub held_by: String,
+    /// Its folders hold only translations, of a keyed strings Languages folder.
+    pub translation: bool,
 }
 
 impl Mod {

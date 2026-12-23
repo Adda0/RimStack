@@ -279,6 +279,7 @@ mod tests {
             patches,
             assemblies,
             textures,
+            languages: false,
             ..Kinds::default()
         };
         assert_eq!(classify(CODE, &none, alone), Category::Content);

@@ -61,6 +61,7 @@ const TERMS: &[(&str, About)] = &[
     ("is:local", |_| say!("in the Mods folder")),
     ("is:git", |_| say!("a Git checkout")),
     ("is:leftover", |_| say!("no About.xml")),
+    ("is:translation", |_| say!("translates another mod")),
     ("is:notinsave", |_| {
         say!("active but missing from the latest save")
     }),
