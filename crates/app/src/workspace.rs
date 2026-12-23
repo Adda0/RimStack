@@ -209,6 +209,8 @@ pub struct App {
     behind: RwLock<Option<HashSet<String>>>,
     /// Mods a save, a saved list or the order history names; `None` for not read yet.
     played: Arc<RwLock<Option<Arc<HashSet<String>>>>>,
+    /// Each installed mod's bytes on disk, for the library read they were measured in.
+    folder_bytes: Derived<usize, HashMap<library::ModId, u64>>,
     /// Why the community data last failed to download; `None` once one succeeds.
     community_problem: RwLock<Option<rimstack_core::base::sentence::Sentence>>,
     list_on_disk: Mutex<(u64, bool)>,
@@ -269,68 +271,68 @@ impl App {
         Self {
         settings: RwLock::new(setup.merged()),
             prefs: Arc::default(),
-        prefs_kept: Arc::default(),
-        prefs_writes: crate::jobs::Single::default(),
-        settings_writes: crate::jobs::Single::default(),
-        notes_writes: crate::jobs::Single::default(),
-        rules_writes: crate::jobs::Single::default(),
-        activated_writes: crate::jobs::Single::default(),
-        activated_kept: Mutex::default(),
-        home,
-        settings_dir,
+            prefs_kept: Arc::default(),
+            prefs_writes: crate::jobs::Single::default(),
+            settings_writes: crate::jobs::Single::default(),
+            notes_writes: crate::jobs::Single::default(),
+            rules_writes: crate::jobs::Single::default(),
+            activated_writes: crate::jobs::Single::default(),
+            activated_kept: Mutex::default(),
+            home,
+            settings_dir,
             data_dir,
-        given,
-        system_languages: Vec::new(),
-        detected_language: Derived::default(),
-        install: Reread::new(),
+            given,
+            system_languages: Vec::new(),
+            detected_language: Derived::default(),
+            install: Reread::new(),
         install_started: AtomicU64::new(0),
         install_stored: Mutex::new(0),
-        session: OnceLock::new(),
-        notes: OnceLock::new(),
-        user_rules: OnceLock::new(),
-        seen: OnceLock::new(),
-        community: Derived::default(),
-        works_on: Derived::default(),
-        replacements: Derived::default(),
-        workshop_names: Derived::default(),
-        workshop_index: Derived::default(),
-        sweeper: sweep::Sweeper::default(),
-        browse_open: AtomicBool::new(false),
-        fixture: false,
-        vault: Arc::new(secret::Memory::default()),
-        transport: web.clone(),
-        watch: Arc::new(key::Watch::new(web)),
-        keyed: Mutex::default(),
+            session: OnceLock::new(),
+            notes: OnceLock::new(),
+            user_rules: OnceLock::new(),
+            seen: OnceLock::new(),
+            community: Derived::default(),
+            works_on: Derived::default(),
+            replacements: Derived::default(),
+            workshop_names: Derived::default(),
+            workshop_index: Derived::default(),
+            sweeper: sweep::Sweeper::default(),
+            browse_open: AtomicBool::new(false),
+            fixture: false,
+            vault: Arc::new(secret::Memory::default()),
+            transport: web.clone(),
+            watch: Arc::new(key::Watch::new(web)),
+            keyed: Mutex::default(),
         site_pages: browse::site_pages(),
         site: Derived::default(),
-        fixture_source: OnceLock::new(),
-        previews_trimmed: std::sync::Once::new(),
-        browse_details: Mutex::new(Default::default()),
-        download_list: OnceLock::new(),
+            fixture_source: OnceLock::new(),
+            previews_trimmed: std::sync::Once::new(),
+            browse_details: Mutex::new(Default::default()),
+            download_list: OnceLock::new(),
         digests: OnceLock::new(),
-        texture_manifest: Derived::default(),
-        steamcmd: Reread::new(),
-        conflicts: RwLock::new(None),
-        conflicts_generation: AtomicU64::new(0),
-        facts: RwLock::default(),
-        facts_runs: AtomicU64::new(0),
-        facts_counted: Default::default(),
+            texture_manifest: Derived::default(),
+            steamcmd: Reread::new(),
+            conflicts: RwLock::new(None),
+            conflicts_generation: AtomicU64::new(0),
+            facts: RwLock::default(),
+            facts_runs: AtomicU64::new(0),
+            facts_counted: Default::default(),
         facts_record: Mutex::new(None),
-        behind: RwLock::new(None),
-        played: Arc::new(RwLock::new(None)),
-        community_problem: RwLock::new(None),
-        list_on_disk: Mutex::new((0, false)),
-        git: OnceLock::new(),
-        log_read: Mutex::new(None),
-        find: find::Find::default(),
-        rescans: crate::jobs::Single::default(),
+            behind: RwLock::new(None),
+            played: Arc::new(RwLock::new(None)),
+            community_problem: RwLock::new(None),
+            list_on_disk: Mutex::new((0, false)),
+            git: OnceLock::new(),
+            log_read: Mutex::new(None),
+            find: find::Find::default(),
+            rescans: crate::jobs::Single::default(),
         unsubscribing: Mutex::default(),
         fetched_notes: Mutex::default(),
         fetched_notes_writes: crate::jobs::Single::default(),
-        log_keeping: crate::jobs::Single::default(),
-        snapshots_named: Arc::default(),
-        records_waiting: Arc::default(),
-        records_writes: crate::jobs::Single::default(),
+            log_keeping: crate::jobs::Single::default(),
+            snapshots_named: Arc::default(),
+            records_waiting: Arc::default(),
+            records_writes: crate::jobs::Single::default(),
         unwritten: Unwritten {
             said: Arc::default(),
             bus: bus.clone(),
@@ -338,8 +340,9 @@ impl App {
         bus,
         own_theme: Mutex::default(),
             setup: RwLock::new(setup),
-        setup_writes: crate::jobs::Single::default(),
-    }
+            setup_writes: crate::jobs::Single::default(),
+            folder_bytes: Derived::default(),
+        }
     }
 
     /// What failed to be written since last asked.
@@ -623,6 +626,35 @@ impl App {
 
     pub fn library(&self) -> Arc<Loaded> {
         self.install().library()
+    }
+
+    /// Bytes on disk of each installed mod: as Steam records a Workshop item, else its folder
+    /// measured, once for each reading of the mods.
+    pub fn folder_bytes(&self) -> Arc<HashMap<library::ModId, u64>> {
+        let loaded = self.library();
+        let read_as = Arc::as_ptr(&loaded) as usize;
+        self.folder_bytes.get(read_as, || {
+            let Ok((library, _)) = &*loaded else {
+                return HashMap::new();
+            };
+            let steam = self.steam_record();
+            (library.ids())
+                .map(|(id, m)| {
+                    let measured = || {
+                        rimstack_core::base::walk::whole_tree(&m.path).map_or(0, |tree| {
+                            (tree.into_iter())
+                                .filter_map(|entry| std::fs::metadata(&entry.path).ok())
+                                .map(|meta| meta.len())
+                                .sum()
+                        })
+                    };
+                    let recorded = (m.source == rimstack_core::rimworld::paths::Source::Workshop)
+                        .then(|| steam.sizes.get(&m.folder).copied())
+                        .flatten();
+                    (id, recorded.unwrap_or_else(measured))
+                })
+                .collect()
+        })
     }
 
     /// The mods as read, `None` while the first reading runs, never waiting on it.
