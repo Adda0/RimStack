@@ -19,6 +19,9 @@ impl Mods {
     ) -> gpui::Div {
         let title = put(&say!("Inactive"));
         let counted = count(self.list.read(cx).count(Side::Inactive));
+        let unfiltered = (self.list.read(cx))
+            .beyond_filter(Side::Inactive)
+            .then(|| put(&say!("Not filtered")));
         let order = put(&self.orders.inactive_said);
         let hide = match drawer {
             true => put(&say!("Pin")),
@@ -27,7 +30,10 @@ impl Mods {
         let fresh = (self.reads.fresh > 0).then(|| put(&say!("{} new", count(self.reads.fresh))));
         let title_wide = measure(window, theme, &title, theme.heading(), FontWeight::BOLD)
             + theme::GAP
-            + measure(window, theme, &counted, theme.body(), FontWeight::NORMAL);
+            + measure(window, theme, &counted, theme.body(), FontWeight::NORMAL)
+            + unfiltered.as_deref().map_or(px(0.), |said| {
+                measure(window, theme, said, theme.small(), FontWeight::NORMAL) + theme::GAP
+            });
         let zip = (!drawer).then(|| btn_width(window, theme, "", true, false) + theme::GAP);
         let fresh_wide = fresh.as_deref().map_or(px(0.), |said| {
             theme::GAP + chip_width(window, theme, said, false)
@@ -129,6 +135,7 @@ impl Mods {
             self.layout.shown[Side::Inactive as usize].clear();
         }
         let c = &theme.colours;
+
         div()
             .flex()
             .flex_col()
@@ -136,39 +143,41 @@ impl Mods {
             .bg(c.panel)
             .child(
                 div()
+            .flex()
+            .items_center()
+            .pl(theme::GAP_CARD)
+            .pr(theme::GAP_LARGE)
+            .gap(theme::GAP)
+            .child(
+                div()
                     .flex()
+                    .flex_1()
                     .items_center()
-                    .pl(theme::GAP_CARD)
-                    .pr(theme::GAP_LARGE)
                     .gap(theme::GAP)
+                    .h(theme.header())
                     .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .items_center()
-                            .gap(theme::GAP)
-                            .h(theme.header())
-                            .child(
-                                label(theme, theme.heading(), c.ink, title)
-                                    .font_weight(FontWeight::BOLD),
-                            )
-                            .child(label(theme, theme.body(), c.ink3, counted))
-                            .when_some(fresh, |d, said| {
-                                d.child(
-                                    Chip::new(said)
-                                        .tone(c.ok)
-                                        .tip(put(&say!("Show mods installed since the last launch from RimStack.")))
-                                        .on_click(
-                                            "fresh-chip",
-                                            cx.listener(|mods, _, _, cx| {
-                                                let only = mods.filter_text(cx) == "is:new";
-                                                mods.filter_by(if only { "" } else { "is:new" }, cx);
-                                            }),
-                                        ),
-                                )
-                            }),
+                        label(theme, theme.heading(), c.ink, title)
+                            .font_weight(FontWeight::BOLD),
                     )
-                    .child(buttons),
+                    .child(label(theme, theme.body(), c.ink3, counted))
+                    .when_some(unfiltered, |d, said| {
+                        d.child(label(theme, theme.small(), c.ink3, said))
+                    })
+                    .when_some(fresh, |d, said| {
+                        d.child(
+                            Chip::new(said)
+                                .tone(c.ok)
+                                .tip(put(&say!("Show mods installed since the last launch from RimStack.")))
+                                .on_click(
+                                    "fresh-chip",
+                                    cx.listener(|mods, _, _, cx| {
+                                        let only = mods.filter_text(cx) == "is:new";
+                                        mods.filter_by(if only { "" } else { "is:new" }, cx);
+                                    }),
+                                ),
+                        )
+                    }),
+            )    .child(buttons),
             )
             .children(mirror)
             .children(activate)

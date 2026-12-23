@@ -36,6 +36,8 @@ pub(super) struct Filter {
     /// `older:N`: the latest `updated` that matches, in seconds since 1970; the oldest of several.
     older: Option<u64>,
     only: Option<Side>,
+    /// `!is:active` or `!is:inactive` asked for the side; the other side stays shut.
+    negated: bool,
     both: bool,
     left_out: Vec<Filter>,
 }
@@ -45,8 +47,8 @@ impl Filter {
         let mut filter = Self::default();
         for term in split_terms(&text.to_lowercase()).filter(|t| !t.is_empty()) {
             match term.strip_prefix('!').filter(|rest| !rest.is_empty()) {
-                Some("is:active") => filter.ask(Side::Inactive),
-                Some("is:inactive") => filter.ask(Side::Active),
+                Some("is:active") => filter.ask_not(Side::Inactive),
+                Some("is:inactive") => filter.ask_not(Side::Active),
                 Some(rest) => {
                     let mut left_out = Self::default();
                     left_out.take(rest);
@@ -105,8 +107,19 @@ impl Filter {
         self.only = Some(side);
     }
 
+    fn ask_not(&mut self, side: Side) {
+        self.negated = true;
+        self.ask(side);
+    }
+
     pub(super) fn shuts(&self, side: Option<Side>) -> bool {
         self.both || side.zip(self.only).is_some_and(|(side, only)| side != only)
+    }
+
+    /// The filter names the other side positively: this side ignores the whole filter,
+    /// so a mod found there can be dragged to a seen place here.
+    pub(super) fn shows_all_for(&self, side: Option<Side>) -> bool {
+        !self.both && !self.negated && self.shuts(side)
     }
 
     pub(super) fn is_empty(&self) -> bool {
