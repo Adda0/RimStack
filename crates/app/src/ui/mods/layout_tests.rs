@@ -516,7 +516,7 @@ fn a_mods_warning_is_shown_whole_under_its_name() {
             };
             let mut warnings = seen
                 .iter()
-                .filter(|one| one.text.starts_with("Load after Fixture"));
+                .filter(|one| one.text.starts_with("Should load"));
             assert!(
                 warnings.any(|one| whole(&one)),
                 "no warning whole at {scale}"

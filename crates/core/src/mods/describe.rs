@@ -33,6 +33,8 @@ pub enum Fix {
     Deactivate(usize),
     /// The later place of a mod active twice.
     Repeated(usize),
+    /// Put the mod right after (true) or right before (false) the one at the index.
+    Move(usize, bool),
     Trust,
     Sort,
 }
@@ -53,6 +55,7 @@ impl Fix {
             Fix::Subscribe(_) => "subscribe",
             Fix::Search(_) => "search",
             Fix::Deactivate(_) | Fix::Repeated(_) => "deactivate",
+            Fix::Move(..) => "move",
             Fix::Trust => "trust",
             Fix::Sort => "sort",
         }
@@ -63,6 +66,7 @@ impl Fix {
             Fix::None | Fix::Trust | Fix::Sort => String::new(),
             Fix::Activate(id) | Fix::Subscribe(id) | Fix::Search(id) => id.clone(),
             Fix::Deactivate(at) | Fix::Repeated(at) => at.to_string(),
+            Fix::Move(at, after) => format!("{at}:{}", if *after { "after" } else { "before" }),
         }
     }
 
@@ -93,6 +97,7 @@ impl Fix {
             Fix::Search(_) => named("Search the Workshop"),
             Fix::Deactivate(_) => named("Deactivate the other"),
             Fix::Repeated(_) => named("Remove the second"),
+            Fix::Move(..) => named("Move it there"),
             Fix::Trust => named("Ignore"),
             Fix::Sort => named("Sort"),
         }
@@ -105,6 +110,7 @@ impl Fix {
             Fix::Subscribe(_) | Fix::Search(_) => named("Missing dependencies"),
             Fix::Deactivate(_) => named("Incompatible"),
             Fix::Repeated(_) => named("Active twice"),
+            Fix::Move(..) => named("Out of order"),
             Fix::Trust => named("Made for another game version"),
             Fix::Sort => named("In the wrong order"),
         }
