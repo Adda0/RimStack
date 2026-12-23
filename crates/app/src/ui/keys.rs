@@ -149,6 +149,10 @@ fn groups() -> Vec<(Sentence, Vec<(Sentence, Sentence)>)> {
                 (say!("Ctrl + I"), say!("Invert selection")),
                 (Sentence::Plain("T".into()), say!("Edit tags")),
                 (Sentence::Plain("N".into()), say!("Edit note")),
+                (
+                    say!("Left, Right"),
+                    say!("Fold the heading the mod is under, or show its mods again"),
+                ),
                 (say!("Menu, Shift + F10"), say!("Mod menu")),
             ],
         ),
