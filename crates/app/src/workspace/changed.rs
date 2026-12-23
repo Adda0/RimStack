@@ -5,7 +5,6 @@ use rimstack_core::base::error::Kind;
 use rimstack_core::base::locks::Held;
 use rimstack_core::kept::launches;
 use rimstack_core::kept::settings::Switch;
-use rimstack_core::kept::updates;
 use rimstack_core::mods::library::ModId;
 use rimstack_core::sources::changes::{self, Asked, AtLaunch, ChangeNotes, Note};
 use rimstack_core::sources::downloads::{self, Changed};
@@ -193,10 +192,7 @@ impl App {
         let active = self.active_now(library);
         let mut rows = downloads::changed(&downloads::items(library, &active), &updated, now);
         let git_for_workshop = self.settings().switch(Switch::GitForWorkshop);
-        let checkouts: Vec<_> = library
-            .ids()
-            .filter(|(_, m)| updates::asks_git(m.source, m.git, git_for_workshop))
-            .collect();
+        let checkouts: Vec<_> = downloads::checkouts(library, git_for_workshop).collect();
         rows.par_extend(checkouts.par_iter().filter_map(|&(mod_id, m)| {
             let commits = changes::git_notes(&m.path, time);
             let newest = commits.first()?.time;
