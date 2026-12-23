@@ -525,11 +525,6 @@ impl DetailsView {
             ),
             ("fact-code", say!("Code"), put(&details.code)),
             ("fact-load", say!("Load time"), details.load_time.clone()),
-            (
-                "fact-package",
-                say!("Package ID"),
-                details.package_id.clone(),
-            ),
         ];
         let mut lines: Vec<AnyElement> = facts
             .into_iter()
@@ -589,6 +584,37 @@ impl DetailsView {
                                         self.on_mods(|mods, cx| mods.conflicts_with_game(cx)),
                                     ),
                             ),
+                    )
+                    .into_any_element(),
+            );
+        }
+        if !details.package_id.is_empty() {
+            let copied = details.package_id.clone();
+            lines.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::GAP)
+                    .child(
+                        label(theme, theme.body(), c.ink2, put(&say!("Package id"))).w(label_width),
+                    )
+                    .child(div().flex_1().min_w_0().child(self.copyable(
+                        "fact-package",
+                        &details.package_id,
+                        theme.body(),
+                        FontWeight::NORMAL,
+                        c.ink,
+                        cx,
+                    )))
+                    .child(
+                        Btn::new("copy-package", "")
+                            .icon("copy")
+                            .tip(put(&say!("Copy package id")))
+                            .on_click(move |_, _, cx| {
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                    copied.clone(),
+                                ))
+                            }),
                     )
                     .into_any_element(),
             );
