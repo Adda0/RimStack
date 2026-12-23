@@ -569,3 +569,68 @@ fn an_active_mod_says_which_other_installed_one_has_its_package_id() {
     assert_eq!(found[0][0].short.to_string(), "Same ID as 2");
     assert!(found[1].is_empty());
 }
+
+#[test]
+fn a_dlc_not_installed_is_said_as_such_with_no_fix_and_one_inactive_can_be_activated() {
+    let tmp = tempfile::tempdir().unwrap();
+    let add = |root: &str, folder: &str, about: &str| {
+        let at = tmp.path().join(root).join(folder).join("About");
+        fs::create_dir_all(&at).unwrap();
+        fs::write(at.join("About.xml"), about).unwrap();
+    };
+    add(
+        "Data",
+        "Royalty",
+        "<ModMetaData><packageId>Ludeon.RimWorld.Royalty</packageId><name>Royalty</name></ModMetaData>",
+    );
+    add(
+        "Mods",
+        "genes",
+        "<ModMetaData><packageId>a.genes</packageId><name>Genes</name><supportedVersions><li>1.6</li></supportedVersions><modDependencies><li><packageId>ludeon.rimworld.biotech</packageId></li><li><packageId>ludeon.rimworld.royalty</packageId></li></modDependencies></ModMetaData>",
+    );
+    let roots =
+        [("Data", Source::Official), ("Mods", Source::Local)].map(|(folder, source)| ModRoot {
+            path: tmp.path().join(folder),
+            source,
+        });
+    let library = build(scan(&roots), &["a.genes".to_string()], "1.6");
+    let found = troubles(
+        &library,
+        &library.active,
+        Versions::CheckedBut(&HashSet::new()),
+        &Names::new(),
+        &Replaced::new(),
+    );
+    let said: Vec<(bool, String, String, &Fix, &str)> = found[0]
+        .iter()
+        .filter(|t| t.key.starts_with("needs:"))
+        .map(|t| {
+            let (words, short) = (t.words.to_string(), t.short.to_string());
+            (t.error, words, short, &t.fix, t.key.as_str())
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (
+                true,
+                "Requires the Biotech DLC (not installed)".to_string(),
+                "Missing the Biotech DLC".to_string(),
+                &Fix::None,
+                "needs:ludeon.rimworld.biotech"
+            ),
+            (
+                true,
+                "Requires Royalty (inactive)".to_string(),
+                "Needs Royalty".to_string(),
+                &Fix::Activate("ludeon.rimworld.royalty".to_string()),
+                "needs:ludeon.rimworld.royalty"
+            ),
+        ]
+    );
+    let needs = &library.active[0].needs_dlcs;
+    assert_eq!(
+        needs,
+        &["ludeon.rimworld.biotech", "ludeon.rimworld.royalty"]
+    );
+}

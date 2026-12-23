@@ -319,12 +319,22 @@ pub fn troubles(
                 )),
             ),
             Problem::Requires { id, name: None } => {
-                let (name, fix) = missing(id);
-                (
-                    say!("Requires {} (not installed)", name),
-                    say!("Missing {}", name),
-                    fix,
-                )
+                let folded = crate::rimworld::id::fold(&crate::rimworld::id::split_steam(id).0);
+                match crate::rimworld::official::dlc_name(&folded) {
+                    Some(dlc) => (
+                        say!("Requires the {} DLC (not installed)", dlc),
+                        say!("Missing the {} DLC", dlc),
+                        Fix::None,
+                    ),
+                    None => {
+                        let (name, fix) = missing(id);
+                        (
+                            say!("Requires {} (not installed)", name),
+                            say!("Missing {}", name),
+                            fix,
+                        )
+                    }
+                }
             }
             Problem::Incompatible { with } => (
                 say!("Incompatible with {}.", mods[*with].name),
