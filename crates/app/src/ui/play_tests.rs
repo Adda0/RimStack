@@ -208,7 +208,7 @@ fn the_search_bar_fits_in_each_of_its_states() {
 fn play_shows_what_is_in_its_way_before_starting() {
     let (_tmp, mut cx, shell) = opened();
     shell
-        .update(&mut cx, |shell, _, cx| shell.press_play(cx))
+        .update(&mut cx, |shell, window, cx| shell.press_play(window, cx))
         .unwrap();
     let (open, ways) = cx.update(|cx| {
         let shell = shell.read(cx).unwrap();
