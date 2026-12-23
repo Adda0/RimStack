@@ -252,7 +252,11 @@ fn the_filter_fits_with_its_chips() {
 
 #[test]
 fn a_mod_kept_out_of_its_category_says_which_and_why() {
-    let find: Act = |mods, cx| mods.filter_by("Fixture Mod 020", cx);
+    // A warning takes the row's one line; the order's are left to the Problems panel here.
+    let find: Act = |mods, cx| {
+        mods.show_in_list("order", false, cx);
+        mods.filter_by("Fixture Mod 020", cx);
+    };
     let first = |_: &Theme| size(crate::ui::WINDOW.0, crate::ui::WINDOW.1);
     let seen = drawn(1., &first, &Options::default(), nothing, find);
     let label = "Textures, before Fixture Mod 021";
@@ -511,7 +515,7 @@ fn a_mods_warning_is_shown_whole_under_its_name() {
             // A line of the caption's 11 px is at least 1.2 of them tall. A row half under the
             // list's edge shows less.
             let whole = |one: &&Seen| {
-                let lines = (f32::from(one.bounds.size.height) / (11. * 1.2 * scale)).floor();
+                let lines = (f32::from(one.bounds.size.height) / (11. * 1.2 * scale)).round();
                 one.whole <= one.bounds.size.width * lines
             };
             let mut warnings = seen

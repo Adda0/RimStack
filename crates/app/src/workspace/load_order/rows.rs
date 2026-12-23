@@ -4,7 +4,7 @@ use super::{LoadOrder, Side, side_index};
 use crate::App;
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::base::{elapsed, sizes};
-use rimstack_core::mods::describe::{Fix, Trouble};
+use rimstack_core::mods::describe::{Fix, Trouble, TroubleKind};
 use rimstack_core::mods::library::{Installed, Library, ModId};
 use rimstack_core::mods::list::{Category, Mod, Row, SortKey};
 use rimstack_core::rimworld::paths::Source;
@@ -180,8 +180,8 @@ struct Around<'a> {
 }
 
 /// A game version trusted aside counts as no trouble.
-pub(super) fn trouble_level(own: &[Trouble]) -> Level {
-    let shown = own.iter().filter(|t| t.fix != Fix::Trust);
+pub(super) fn trouble_level<'a>(own: impl IntoIterator<Item = &'a Trouble>) -> Level {
+    let shown = own.into_iter().filter(|t| t.fix != Fix::Trust);
     shown
         .map(|t| {
             if t.error {
@@ -364,11 +364,15 @@ impl LoadOrder {
             _ => 0.0,
         };
         // A game version is shown as `made_for`.
-        let shown = || own.iter().filter(|t| t.fix != Fix::Trust);
+        let shown = || {
+            own.iter()
+                .filter(|t| t.fix != Fix::Trust && self.in_list(t))
+        };
         let first = shown().find(|t| t.error).or(shown().next());
         let made_for = self.outdated[side_index(side)]
             .get(index)
-            .and_then(Option::as_ref);
+            .and_then(Option::as_ref)
+            .filter(|_| self.lists_kind(TroubleKind::GameVersion));
         let preview = side == Side::Active;
         let name = match m.installed {
             Some(_) => Sentence::Plain(m.name.clone()),
@@ -415,7 +419,7 @@ impl LoadOrder {
             } else {
                 None
             },
-            trouble: trouble_level(own),
+            trouble: trouble_level(own.iter().filter(|t| self.in_list(t))),
             trouble_text: first.map_or_else(Sentence::default, |t| t.short.clone()),
             trouble_tip: Sentence::joined("\n", shown().map(|t| t.words.clone()).collect()),
             tags: m.tags.join(", "),

@@ -30,7 +30,7 @@ impl DetailsView {
             }
         };
         let none = overview.troubles.is_empty();
-        let (errors, warnings) = (overview.error_count, self.shown.warnings);
+        let (errors, warnings) = (overview.error_count, overview.warned);
         let summary = match none {
             true => put(&say!("None")),
             false => put(&say!("{} with errors, {} with warnings", errors, warnings)),
@@ -43,34 +43,54 @@ impl DetailsView {
             .map(|(at, group)| {
                 let tone = if group.error { c.err } else { c.warn };
                 let mut body: Vec<AnyElement> = Vec::new();
-                if group.trusted > 1 {
-                    let version = version.clone();
-                    body.push(
-                        div()
-                            .flex()
-                            .child(
-                                Btn::new(
-                                    ("ignore-all", at),
-                                    put(&say!(
-                                        "Ignore all {} for RimWorld {}",
-                                        group.trusted,
-                                        version.clone()
-                                    )),
-                                )
-                                .tip(put(&say!("Hide version warnings until RimWorld updates.")))
-                                .on_click({
-                                    let mods = mods.clone();
-                                    move |_, _, cx| {
-                                        let version = version.clone();
-                                        let _ = mods.update(cx, |mods, cx| {
-                                            mods.set_version_aside(version, cx)
-                                        });
-                                    }
+            // Errors always stay marked in the mod list: the game trips on them.
+            if !group.error {
+                let kind = group.kind;
+                let mods = mods.clone();
+                body.push(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(theme::GAP)
+                        .child(
+                            crate::ui::controls::Toggle::new(("problems-listed", at), group.listed, put(&say!("Mark in the mod list")))
+                                .silent()
+                                .on_flip(move |on, _, cx| {
+                                    let _ = mods.update(cx, |mods, cx| mods.show_in_list(kind, on, cx));
                                 }),
+                        )
+                        .child(label(theme, theme.body(), c.ink2, put(&say!("Mark in the mod list"))))
+                        .into_any_element(),
+                );
+            }
+            if group.trusted > 1 {
+                let version = version.clone();
+                body.push(
+                    div()
+                        .flex()
+                        .child(
+                            Btn::new(
+                                ("ignore-all", at),
+                                put(&say!(
+                                    "Ignore all {} for RimWorld {}",
+                                    group.trusted,
+                                    version.clone()
+                                )),
                             )
-                            .into_any_element(),
-                    );
-                }
+                            .tip(put(&say!("Hide version warnings until RimWorld updates.")))
+                            .on_click({
+                                let mods = mods.clone();
+                                move |_, _, cx| {
+                                    let version = version.clone();
+                                    let _ = mods.update(cx, |mods, cx| {
+                                        mods.set_version_aside(version, cx)
+                                    });
+                                }
+                            }),
+                        )
+                        .into_any_element(),
+                );
+            }
                 if group.shared {
                     body.push(
                     div()
