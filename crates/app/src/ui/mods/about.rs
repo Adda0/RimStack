@@ -648,11 +648,16 @@ impl DetailsView {
             .filter(|(_, _, value)| !value.is_empty())
             .map(|(key, name, value)| {
                 let value = self.copyable(key, &value, theme.body(), FontWeight::NORMAL, c.ink, cx);
+                value.update(cx, |field, _| {
+                    field.wrap_at(inner - label_width - theme::GAP)
+                });
                 div()
                     .flex()
                     .gap(theme::GAP_TINY)
                     .child(label(theme, theme.body(), c.ink2, put(&name)).w(label_width))
                     .child(
+                        // The value is a field that wraps by its own width: sized by what it
+                        // holds, it would have none and break after every letter.
                         div()
                             .flex_1()
                             .min_w_0()

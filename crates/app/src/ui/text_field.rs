@@ -70,6 +70,8 @@ pub struct TextField {
     weight: Option<gpui::FontWeight>,
     colour: Option<gpui::Hsla>,
     spoken: gpui::SharedString,
+    /// The width a read-only field wraps at, known before it is first drawn.
+    wrap_width: Option<Pixels>,
     engine: Option<engine::Engine>,
 }
 
@@ -100,6 +102,7 @@ impl TextField {
             weight: None,
             colour: None,
             spoken: gpui::SharedString::default(),
+            wrap_width: None,
             engine: None,
         }
     }
@@ -140,6 +143,11 @@ impl TextField {
     pub fn masked(mut self) -> Self {
         self.masked = true;
         self
+    }
+
+    /// The width the text wraps at, for a field whose place is known before it is drawn.
+    pub fn wrap_at(&mut self, width: Pixels) {
+        self.wrap_width = Some(width);
     }
 
     pub fn text(&self) -> &str {

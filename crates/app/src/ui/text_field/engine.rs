@@ -39,13 +39,35 @@ impl TextField {
             return engine.state.clone();
         }
         let masked = self.masked;
-        let state = match self.area {
-            0 => State::Line(cx.new(|cx| InputState::new(window, cx).masked(masked))),
-            rows => {
+        let (text, clean, read_only) = (&self.text, !self.kept_on_escape, self.read_only);
+        let state = match (self.area, self.read_only && self.wrap_width.is_some()) {
+            (0, _) => State::Line(cx.new(|cx| InputState::new(window, cx).masked(masked))),
+            (rows, false) => {
                 State::Area(cx.new(|cx| TextareaState::new(window, cx).auto_grow(rows, usize::MAX)))
             }
+            (_, true) => {
+                // The height is known before the first layout: settling it then would redraw
+                // the whole window for one fact shown.
+                let theme = cx.global::<Theme>().clone();
+                let font = gpui::Font {
+                    family: theme.family.clone(),
+                    weight: gpui::FontWeight::NORMAL,
+                    style: gpui::FontStyle::Normal,
+                    features: Default::default(),
+                    fallbacks: None,
+                };
+                let (size, width) = (self.size, self.wrap_width.unwrap());
+                let wrapped = cx.new(|cx| {
+                    let mut of = TextareaState::new(window, cx).default_value(text.clone());
+                    of.prewrap(font, size, width, cx);
+                    of
+                });
+                let wrapped = wrapped.read(cx).display_map().wrap_row_count();
+                State::Area(
+                    cx.new(|cx| TextareaState::new(window, cx).auto_grow(wrapped, usize::MAX)),
+                )
+            }
         };
-        let (text, clean, read_only) = (&self.text, !self.kept_on_escape, self.read_only);
         each!(&state, |s| s.update(cx, |state, cx| {
             state.set_context_menu_enabled(false);
             state.set_clean_on_escape(clean);
@@ -83,6 +105,7 @@ impl TextField {
             let to = focus.clone();
             window.defer(cx, move |window, cx| window.focus(&to, cx));
         }
+
         self.engine = Some(Engine {
             state: state.clone(),
             focus,
@@ -91,6 +114,17 @@ impl TextField {
             _heard: heard,
         });
         state
+    }
+
+    /// The lines the last paint wrapped the text into.
+    #[cfg(test)]
+    pub fn rows_drawn(&self, cx: &gpui::App) -> usize {
+        self.engine.as_ref().map_or(0, |engine| {
+            each!(&engine.state, |s| s
+                .read(cx)
+                .display_map()
+                .display_row_count())
+        })
     }
 
     /// Hands the engine the text held here, once the window is free to give it.
@@ -145,6 +179,7 @@ impl Render for TextField {
         let theme = cx.global::<Theme>().clone();
         let state = self.engine(window, cx);
         self.focused.set(self.is_focused(window));
+
         let ink = self.colour.unwrap_or(theme.colours.ink);
         self.paint_with(ink, theme.colours.accent, cx);
         let line = theme.line(self.size);
