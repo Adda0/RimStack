@@ -28,6 +28,7 @@ impl Mods {
         let title_wide = measure(window, theme, &title, theme.heading(), FontWeight::BOLD)
             + theme::GAP
             + measure(window, theme, &counted, theme.body(), FontWeight::NORMAL);
+        let zip = (!drawer).then(|| btn_width(window, theme, "", true, false) + theme::GAP);
         let fresh_wide = fresh.as_deref().map_or(px(0.), |said| {
             theme::GAP + chip_width(window, theme, said, false)
         });
@@ -35,6 +36,7 @@ impl Mods {
         let fits = |order: &str, hide: &str, fresh: Pixels| {
             let buttons = btn_width(window, theme, order, true, true)
                 + theme::GAP
+                + zip.unwrap_or_default()
                 + btn_width(window, theme, hide, hide.is_empty(), false);
             title_wide + fresh + theme::GAP * 2. + buttons <= room
         };
@@ -63,6 +65,15 @@ impl Mods {
                     let _ = me.update(cx, |mods, cx| mods.inactive_order_menu(below, window, cx));
                 });
                 super::columns::placed(button, self.layout.menu_buttons.order.clone())
+            })
+            .when(!drawer, |d| {
+                d.child(
+                    Btn::new("install-zip", "")
+                        .icon("download")
+                        .tip(put(&say!("Install a mod from a .zip on this computer")))
+                        .spoken(put(&say!("Install from zip…")))
+                        .on_click(cx.listener(|mods, _, window, cx| mods.pick_zip(window, cx))),
+                )
             })
             .child(match drawer {
                 true => hide_button("pin-inactive", "panel-left-open")

@@ -74,5 +74,6 @@ embed-resource = "3"
 rusqlite = { version = "0.44", default-features = false }
 tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["png"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 gpui = { package = "gpui-fast", version = "=0.1.22", features = ["test-support", "windows-manifest-provided-by-host"] }
 gpui_platform = { package = "gpui-fast-platform", version = "=0.1.22", features = ["wayland", "x11", "font-kit", "test-support"] }

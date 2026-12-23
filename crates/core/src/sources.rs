@@ -11,3 +11,4 @@ pub mod replacements;
 pub mod rimsort_steamcmd;
 pub mod rimsort_tags;
 pub mod sweep;
+pub mod zip_install;
