@@ -297,7 +297,7 @@ fn several_chosen_mods_are_grouped_under_a_tag_together() {
         .iter()
         .position(|t| t == "# Group under a tag")
         .unwrap();
-    assert_eq!(texts[at + 1], "Group under Stone");
+    assert_eq!(texts[at + 1], "Stone");
     let Some(Action::PutInSub { ids, tag }) = &entries[at + 1].action else {
         panic!("not a group action");
     };
@@ -365,12 +365,13 @@ fn the_row_menu_holds_the_groups_in_one_entry() {
         panic!("opens the groups");
     };
     assert_eq!((ids.as_slice(), tagged.as_slice()), (&[roads][..], &[][..]));
-    // The same entries the About tab's Change button opens. The mod's own tag is
-    // offered too: grouping it under Stone again is a no-op that keeps it there.
+    // The same entries the About tab's Change button opens: the bare tag names, narrowed
+    // by a search field. The mod's own tag is offered too: grouping it under Stone again
+    // is a no-op that keeps it there.
     let mut wanted = vec!["# Group under a tag".to_string()];
     let choices = order.details(&app, roads).group_choices;
-    for tag in choices {
-        wanted.push(format!("Group under {tag}"));
+    for tag in &choices {
+        wanted.push(tag.clone());
     }
     wanted.extend([
         "New tag…".to_string(),
@@ -379,6 +380,13 @@ fn the_row_menu_holds_the_groups_in_one_entry() {
     ]);
     assert_eq!(shown(&group_menu(&mut order, &app, &entries)), wanted);
     assert_eq!(shown(&order.group_menu(&app, roads)), wanted);
+    let picks = order
+        .group_menu(&app, roads)
+        .into_iter()
+        .filter(|e| e.pick)
+        .map(|e| e.text.unwrap().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(picks, choices, "the groups alone are the picks");
 }
 
 #[test]

@@ -113,6 +113,9 @@ pub struct Entry {
     pub swatch: &'static str,
     #[serde(skip_serializing_if = "unset")]
     pub ticked: bool,
+    /// One of the entries the menu's search field narrows to.
+    #[serde(skip_serializing_if = "unset")]
+    pub pick: bool,
     #[serde(flatten)]
     pub action: Option<Action>,
 }
@@ -143,6 +146,11 @@ impl Entry {
             danger: true,
             ..self
         }
+    }
+
+    /// One of the entries the menu's search field narrows to.
+    fn pick(self) -> Self {
+        Entry { pick: true, ..self }
     }
 
     /// A swatch, named in its own colour.
@@ -682,7 +690,7 @@ impl LoadOrder {
                 ids: ids.clone(),
                 tag: tag.clone(),
             };
-            group.push(Entry::item(say!("Group under {}", tag), "", action));
+            group.push(Entry::item(tag.clone().into(), "tag", action).pick());
         }
         group.push(Entry::item(
             say!("New tag…"),
