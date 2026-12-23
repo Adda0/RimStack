@@ -48,6 +48,10 @@ pub enum Action {
     DeleteSub {
         tag: String,
     },
+    GroupMenu {
+        ids: Vec<ModId>,
+        tagged: Vec<ModId>,
+    },
 }
 
 /// A mod to move to the bin, with what the question names.
@@ -306,6 +310,12 @@ impl LoadOrder {
         if !subject.repository.is_empty() {
             groups.push(Self::git(at, &subject));
         }
+        let tagged = if many {
+            self.tagged(at.selected, &subject.sub)
+        } else {
+            Vec::new()
+        };
+        groups.push(Self::filing(at, &subject, many, &tagged));
         groups.push(Self::colouring(at, &subject));
         separated(groups)
     }
@@ -541,30 +551,61 @@ impl LoadOrder {
             .collect()
     }
 
-    /// The row menu's filing entries, for the About tab's Change button.
+    /// The row menu's filing group: one entry, as the tags in use may be many. The groups
+    /// themselves open in a menu of their own, the same one the About tab's group button
+    /// opens.
+    fn filing(at: &Clicked, subject: &Subject, many: bool, tagged: &[ModId]) -> Vec<Entry> {
+        let (Some(id), Some(_)) = (at.id, subject.group_choices.as_ref()) else {
+            return Vec::new();
+        };
+        let ids = if many { at.selected.to_vec() } else { vec![id] };
+        vec![
+            Entry::item(
+                say!("Category…"),
+                "folder-open",
+                Action::FileUnder { ids: ids.clone() },
+            ),
+            Entry::item(
+                say!("Group under a tag"),
+                "tag",
+                Action::GroupMenu {
+                    ids,
+                    tagged: tagged.to_vec(),
+                },
+            ),
+        ]
+    }
+
+    /// The groups beside the mod, a new one, out of its group, and its group deleted for
+    /// every mod in it: opened by the row menu's one filing entry and the About tab's
+    /// Change button alike.
     pub fn group_menu(&mut self, app: &App, id: ModId) -> Vec<Entry> {
+        self.group_menu_for(app, &[id], &[])
+    }
+
+    pub fn group_menu_for(&mut self, app: &App, ids: &[ModId], tagged: &[ModId]) -> Vec<Entry> {
+        let Some(id) = ids.first().copied() else {
+            return Vec::new();
+        };
         let subject = Subject::held(self.details(app, id));
         let at = Clicked {
             active: false,
             index: 0,
             id: Some(id),
-            selected: &[],
+            selected: ids,
+            searches: false,
         };
-        Self::filing(&at, &subject)
+        Self::group_entries(&at, &subject, ids.len() > 1, tagged)
     }
 
     /// For several mods, `tagged` are those under the clicked mod's own tag.
-    fn filing(at: &Clicked, subject: &Subject, many: bool, tagged: &[ModId]) -> Vec<Entry> {
+    fn group_entries(at: &Clicked, subject: &Subject, many: bool, tagged: &[ModId]) -> Vec<Entry> {
         let (Some(id), Some(choices)) = (at.id, &subject.group_choices) else {
             return Vec::new();
         };
         let ids = if many { at.selected.to_vec() } else { vec![id] };
         let own = Some(&subject.sub).filter(|sub| many && !sub.is_empty());
-        let file_under = Action::FileUnder { ids: ids.clone() };
-        let mut group = vec![
-            Entry::item(say!("Category…"), "folder-open", file_under),
-            Entry::title(say!("Group by tag")),
-        ];
+        let mut group = vec![Entry::title(say!("Group under a tag"))];
         for tag in own.into_iter().chain(choices) {
             let action = Action::PutInSub {
                 ids: ids.clone(),

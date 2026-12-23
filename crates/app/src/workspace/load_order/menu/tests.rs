@@ -53,8 +53,7 @@ fn a_local_mod_offers_its_folder_a_tag_and_the_bin() {
         "Copy package ID",
         "-",
         "Category…",
-        "# Group by tag",
-        "New tag…",
+        "Group under a tag",
         "-",
         "# Colour",
     ]
@@ -287,9 +286,13 @@ fn several_chosen_mods_are_grouped_under_a_tag_together() {
     let (_, _, hats) = id_of(&order, "ann.hats");
     app.set_group(&[roads], "Stone");
     order.sync(&app);
-    let entries = menu(&mut order, &app, "ann.roads", &["ann.roads", "ann.hats"]);
+    let row = menu(&mut order, &app, "ann.roads", &["ann.roads", "ann.hats"]);
+    let entries = group_menu(&mut order, &app, &row);
     let texts = shown(&entries);
-    let at = texts.iter().position(|t| t == "# Group by tag").unwrap();
+    let at = texts
+        .iter()
+        .position(|t| t == "# Group under a tag")
+        .unwrap();
     assert_eq!(texts[at + 1], "Group under Stone");
     let Some(Action::PutInSub { ids, tag }) = &entries[at + 1].action else {
         panic!("not a group action");
@@ -317,11 +320,61 @@ fn the_tag_is_removed_only_from_the_chosen_mods_in_that_group() {
     app.set_group(&[hats], "Felt");
     order.sync(&app);
     let chosen = ["ann.roads", "ann.hats", "ann.boots"];
-    let entries = menu(&mut order, &app, "ann.roads", &chosen);
+    let row = menu(&mut order, &app, "ann.roads", &chosen);
+    let entries = group_menu(&mut order, &app, &row);
     let Some(Action::PutInSub { ids, tag }) = &find(&entries, "Remove the tag Stone").action else {
         panic!("not a group action");
     };
     assert_eq!((ids.as_slice(), tag.as_str()), (&[roads][..], ""));
+}
+
+fn group_menu(order: &mut LoadOrder, app: &App, row: &[Entry]) -> Vec<Entry> {
+    let Some(Action::GroupMenu { ids, tagged }) = &find(row, "Group under a tag").action else {
+        panic!("opens the groups");
+    };
+    order.group_menu_for(app, ids, tagged)
+}
+
+#[test]
+fn the_row_menu_holds_the_groups_in_one_entry() {
+    let (tmp, app) = installed();
+    mod_at(tmp.path(), "game/Mods/hats", "Ann.Hats");
+    app.rescan();
+    let mut order = LoadOrder::read(&app, true, None);
+    let (_, _, roads) = id_of(&order, "ann.roads");
+    app.set_group(&[roads], "Stone");
+    order.sync(&app);
+    let entries = menu(&mut order, &app, "ann.roads", &["ann.roads"]);
+    let texts = shown(&entries);
+    assert_eq!(
+        texts
+            .iter()
+            .filter(|t| t.as_str() == "Group under a tag")
+            .count(),
+        1,
+        "one entry, not a title with a Group under for every tag"
+    );
+    assert!(!texts.contains(&"New tag…".to_string()));
+    let group = find(&entries, "Group under a tag");
+    assert_eq!(group.icon, "tag");
+    let Action::GroupMenu { ids, tagged } = group.action.as_ref().unwrap() else {
+        panic!("opens the groups");
+    };
+    assert_eq!((ids.as_slice(), tagged.as_slice()), (&[roads][..], &[][..]));
+    // The same entries the About tab's Change button opens. The mod's own tag is
+    // offered too: grouping it under Stone again is a no-op that keeps it there.
+    let mut wanted = vec!["# Group under a tag".to_string()];
+    let choices = order.details(&app, roads).group_choices;
+    for tag in choices {
+        wanted.push(format!("Group under {tag}"));
+    }
+    wanted.extend([
+        "New tag…".to_string(),
+        "Remove the tag Stone".to_string(),
+        "Delete the group Stone…".to_string(),
+    ]);
+    assert_eq!(shown(&group_menu(&mut order, &app, &entries)), wanted);
+    assert_eq!(shown(&order.group_menu(&app, roads)), wanted);
 }
 
 #[test]

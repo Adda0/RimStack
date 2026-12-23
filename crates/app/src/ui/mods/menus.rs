@@ -229,6 +229,9 @@ impl Mods {
                 };
                 self.ask_name(ids.clone(), naming, window, cx)
             }
+            Action::GroupMenu { ids, tagged } => {
+                self.open_group_menu(ids.clone(), tagged.clone(), window, cx)
+            }
             Action::Trust { ids, yes } => self.trust(ids.clone(), *yes, cx),
             Action::Bin { mods } => self.ask_bin(mods.clone(), window, cx),
             Action::ToggleSub { active, row } => self.toggle_sub(Side::of(*active), *row, cx),
@@ -305,6 +308,23 @@ impl Mods {
             }
             _ => crate::ui::open_page(&crate::ui::workshop_page(target), cx),
         }
+    }
+
+    /// The groups in a menu of their own, where the row menu's single entry was.
+    pub(super) fn open_group_menu(
+        &mut self,
+        ids: Vec<ModId>,
+        tagged: Vec<ModId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = menu::shown_at(cx);
+        let app = crate::ui::app(cx);
+        let entries = self.list.update(cx, |list, _| {
+            list.order.group_menu_for(&app, &ids, &tagged)
+        });
+        let Some(at) = at else { return };
+        self.open_entries(entries, at, window, cx);
     }
 
     pub(super) fn group(&mut self, ids: Vec<ModId>, name: &str, cx: &mut Context<Self>) {
