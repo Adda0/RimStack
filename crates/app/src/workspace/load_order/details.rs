@@ -137,8 +137,8 @@ pub struct Details {
     pub replaced_by_id: Option<String>,
     pub replaced_by_versions: Option<String>,
     pub replaced_by_installed: bool,
-    pub copies: Option<Sentence>,
-    pub bin_local_copy: Option<LocalCopy>,
+    /// Every installed copy of its package id, this one included; empty for only one.
+    pub copies: Vec<Copy>,
     pub updated: Option<u64>,
     pub megabytes: Option<f64>,
     pub requires: Vec<Named>,
@@ -181,11 +181,24 @@ pub struct Details {
     pub steam_page: Option<String>,
 }
 
+/// One installed folder naming this mod's package id.
 #[derive(Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct LocalCopy {
+pub struct Copy {
     pub mod_id: ModId,
+    pub source: &'static str,
+    pub folder: String,
     pub path: String,
+    /// Its `modVersion`; empty when the About.xml names none.
+    pub version: String,
+    pub megabytes: Option<f64>,
+    /// This is the copy the game reads for the load order.
+    pub used: bool,
+    /// Why the game reads this one; `None` while another is read.
+    pub note: Option<Sentence>,
+    /// The order entry naming this copy instead, offered as "Use this copy"; `None` while
+    /// the game cannot be told.
+    pub use_as: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -336,25 +349,41 @@ impl LoadOrder {
             Err(reason) => said.unreadable = Some(reason.sentence().clone()),
         }
         if let Some(copies) = library.copies(id) {
-            let local = m.source == Source::Local;
-            said.copies = Some(match (local, copies.workshop_newer) {
-                (true, true) => say!(
-                    "A newer copy is available in your Workshop subscriptions. RimWorld uses this local copy."
-                ),
-                (true, false) => say!(
-                    "RimWorld uses this local copy even though you also subscribe on the Workshop."
-                ),
-                (false, true) => say!("RimWorld uses an older copy from its Mods folder instead."),
-                (false, false) => say!("RimWorld uses the copy in its Mods folder instead."),
-            });
-            said.bin_local_copy = copies
-                .workshop_newer
-                .then(|| library.get(copies.local))
-                .flatten()
-                .map(|copy| LocalCopy {
-                    mod_id: copies.local,
-                    path: copy.path.to_string_lossy().into_owned(),
-                });
+            let active: Vec<String> = self.active.mods().iter().map(|x| x.id.clone()).collect();
+            let read = library.in_use(&active);
+            let entry = copies.all.iter().find_map(|at| read.get(at));
+            said.copies = (copies.all.iter().copied())
+                .filter_map(|at| {
+                    let copy = library.get(at)?;
+                    let used = read.contains_key(&at);
+                    let written = library.written_for(at);
+                    let note = read
+                        .get(&at)
+                        .and_then(|entry| library.loaded_why(at, entry))
+                        .map(rimstack_core::mods::library::Loaded::words);
+                    let version = copy
+                        .about
+                        .as_ref()
+                        .ok()
+                        .and_then(|about| about.mod_version.clone())
+                        .unwrap_or_default();
+                    let megabytes = sizes
+                        .get(&copy.folder)
+                        .filter(|_| copy.source == Source::Workshop)
+                        .map(|bytes| *bytes as f64 / 1_048_576.0);
+                    Some(Copy {
+                        mod_id: at,
+                        source: copy.source_label(),
+                        folder: copy.folder.clone(),
+                        path: copy.path.to_string_lossy().into_owned(),
+                        version,
+                        megabytes,
+                        used,
+                        note,
+                        use_as: (!used && entry.is_some()).then_some(written).flatten(),
+                    })
+                })
+                .collect();
         }
         let chosen = Category::from_kept(&note.category);
         said.category = chosen.or(library.category_of(id)).map(Category::label);

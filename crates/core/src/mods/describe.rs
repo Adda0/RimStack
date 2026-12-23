@@ -2,7 +2,7 @@ use crate::base::sentence::Sentence;
 use crate::base::translate::named;
 use crate::mods::checks::{self, Problem};
 use crate::mods::details;
-use crate::mods::library::{Installed, Library};
+use crate::mods::library::{Installed, Library, ModId};
 use crate::mods::list::Mod;
 use crate::mods::rules::{Kind, Rule};
 use crate::rimworld::code::{Aim, Facts};
@@ -525,6 +525,67 @@ pub fn without_ignored(
             t.key.is_empty() || !(ignores(me, &t.key) || other_side)
         });
     }
+}
+
+/// For each active mod: its id names another installed folder, and the game reads only one
+/// of the copies. Of the entries naming one id, only the first is read.
+pub fn duplicates(library: &Library, mods: &[Mod]) -> Vec<Vec<Trouble>> {
+    let entries: Vec<String> = mods.iter().map(|m| m.id.clone()).collect();
+    let read = library.in_use(&entries);
+    mods.iter()
+        .map(|m| duplicate(library, m, &read).into_iter().collect())
+        .collect()
+}
+
+fn duplicate(library: &Library, m: &Mod, read: &HashMap<ModId, String>) -> Option<Trouble> {
+    let i = m.installed?;
+    let copies = library.copies(i)?;
+    let key = library.get(i)?.key()?;
+    let place = |at: ModId| {
+        library
+            .get(at)
+            .map(|o| format!("{} ({})", o.folder, o.source_label()))
+    };
+    let others: Vec<String> = copies
+        .all
+        .iter()
+        .copied()
+        .filter(|&o| o != i)
+        .filter_map(place)
+        .collect();
+    let all = others.join(", ");
+    let why = |winner: ModId| library.loaded_why(winner, &m.id).map(|why| why.words());
+    let trouble = if read.contains_key(&i) {
+        Trouble {
+            error: false,
+            words: say!(
+                "Its id {} is installed more than once: {}. For \"{}\" the game loads this copy — {}.",
+                key,
+                all,
+                m.id,
+                why(i)?.inside()
+            ),
+            short: say!("another copy is installed"),
+            fix: Fix::None,
+            key: "duplicate".to_string(),
+        }
+    } else {
+        let winner = copies.all.iter().copied().find(|o| read.contains_key(o))?;
+        Trouble {
+            error: false,
+            words: say!(
+                "Its id {} is installed more than once: {}. The order reaches \"{}\" first: the game loads {}, and reads nothing of this copy.",
+                key,
+                all,
+                read[&winner],
+                place(winner)?
+            ),
+            short: say!("the game loads another copy"),
+            fix: Fix::None,
+            key: "duplicate".to_string(),
+        }
+    };
+    Some(trouble)
 }
 
 pub fn code(facts: &Facts) -> Vec<Sentence> {

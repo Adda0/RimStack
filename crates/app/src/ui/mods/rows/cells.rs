@@ -60,7 +60,11 @@ fn note(row: &RowView) -> Option<Note> {
     if row.trouble > Level::None {
         return Some(Note {
             said: put(&row.trouble_text),
-            tip: String::new(),
+            tip: if row.trouble_tip.is_empty() {
+                put(&row.trouble_text)
+            } else {
+                put(&row.trouble_tip)
+            },
             icon: match row.trouble {
                 Level::Error => "circle-alert",
                 _ => "triangle-alert",

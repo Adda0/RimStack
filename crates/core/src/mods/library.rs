@@ -857,7 +857,7 @@ mod code_kept;
 mod copies;
 mod mod_id;
 pub use code_kept::CodeKept;
-pub use copies::Copies;
+pub use copies::{Copies, Loaded};
 #[cfg(test)]
 mod real;
 #[cfg(test)]

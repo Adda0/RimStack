@@ -148,14 +148,10 @@ fn a_drop_moves_one_mod_or_the_mods_chosen_together() {
             let after = names(mods, Side::Active, cx);
             assert_eq!(after[count - 3], before[count - 1]);
             mods.undo(cx);
-            let ids: Vec<ModId> = mods
-                .list
-                .read(cx)
-                .order
-                .list(Side::Inactive)
-                .mods()
-                .iter()
+            let order = &mods.list.read(cx).order;
+            let ids: Vec<ModId> = (order.list(Side::Inactive).mods().iter())
                 .filter_map(|m| m.installed)
+                .filter(|id| order.kept_out(&[*id]).is_empty())
                 .take(2)
                 .collect();
             assert_eq!(ids.len(), 2, "two inactive mods to take along");

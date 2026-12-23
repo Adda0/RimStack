@@ -173,5 +173,9 @@ fn mods_activated_together_each_load_after_what_they_follow() {
         );
         assert!(place(&then) > place(&first), "{then} loads after {first}");
     }
-    assert!(order.list(Side::Inactive).mods().is_empty());
+    // The made-up install holds one mod three times, and only one copy may be active.
+    let left: Vec<ModId> = (order.list(Side::Inactive).mods().iter())
+        .filter_map(|m| m.installed)
+        .collect();
+    assert_eq!(order.kept_out(&left).len(), left.len());
 }
