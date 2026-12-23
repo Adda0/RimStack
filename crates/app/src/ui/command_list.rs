@@ -90,7 +90,8 @@ impl Shell {
         let list = mods.list.read(cx);
         let mut all = Vec::new();
         let setting = say!("Setting");
-        let settings: [(Sentence, Part); 28] = [
+        let settings: [(Sentence, Part); 29] = [
+            (say!("Setups"), Part::Game),
             (say!("RimWorld folder"), Part::Game),
             (say!("Config and saves folder"), Part::Game),
             (say!("Workshop mods folder"), Part::Game),

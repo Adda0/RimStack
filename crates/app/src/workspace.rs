@@ -23,6 +23,7 @@ pub mod fetch;
 pub mod find;
 mod game;
 mod install;
+mod instances;
 mod key;
 pub mod lists;
 pub mod load_order;
@@ -150,12 +151,17 @@ pub struct App {
     system_languages: Vec<String>,
     detected_language: Derived<u64, String>,
     settings: RwLock<Settings>,
+    /// The setup in use; `settings` always holds its merged view. Written, and
+    /// then `settings`, never the other way around.
+    setup: RwLock<instances::Setup>,
     prefs: Arc<Derived<Written, rimstack_core::kept::prefs::Prefs>>,
     /// The prefs kept and not yet written, with the turn of their keeping: read in place of the
     /// file until written.
     prefs_kept: Arc<Mutex<(u64, Option<rimstack_core::kept::prefs::Prefs>)>>,
     prefs_writes: crate::jobs::Single<(u64, rimstack_core::kept::prefs::Prefs)>,
     settings_writes: crate::jobs::Single<Settings>,
+    /// The own file of a setup other than "Default".
+    setup_writes: crate::jobs::Single<Settings>,
     notes_writes: crate::jobs::Single<Notes>,
     rules_writes: crate::jobs::Single<UserRules>,
     activated_writes: crate::jobs::Single<rimstack_core::kept::activated::Since>,
@@ -257,79 +263,83 @@ impl App {
     ) -> Self {
         let settings_dir = settings_root.join("RimStack");
         let web: Arc<dyn Transport> = Arc::new(Web::default());
+        let data_dir = data_root.join("RimStack");
+        let setup = instances::Setup::read(&data_dir, &settings_dir.join("settings.json"));
         let bus = Arc::<crate::changes::Bus>::default();
         Self {
-            settings: RwLock::new(Settings::read(&settings_dir.join("settings.json"))),
+        settings: RwLock::new(setup.merged()),
             prefs: Arc::default(),
-            prefs_kept: Arc::default(),
-            prefs_writes: crate::jobs::Single::default(),
-            settings_writes: crate::jobs::Single::default(),
-            notes_writes: crate::jobs::Single::default(),
-            rules_writes: crate::jobs::Single::default(),
-            activated_writes: crate::jobs::Single::default(),
-            activated_kept: Mutex::default(),
-            home,
-            settings_dir,
-            data_dir: data_root.join("RimStack"),
-            given,
-            system_languages: Vec::new(),
-            detected_language: Derived::default(),
-            install: Reread::new(),
-            install_started: AtomicU64::new(0),
-            install_stored: Mutex::new(0),
-            session: OnceLock::new(),
-            notes: OnceLock::new(),
-            user_rules: OnceLock::new(),
-            seen: OnceLock::new(),
-            community: Derived::default(),
-            works_on: Derived::default(),
-            replacements: Derived::default(),
-            workshop_names: Derived::default(),
-            workshop_index: Derived::default(),
-            sweeper: sweep::Sweeper::default(),
-            browse_open: AtomicBool::new(false),
-            fixture: false,
-            vault: Arc::new(secret::Memory::default()),
-            transport: web.clone(),
-            watch: Arc::new(key::Watch::new(web)),
-            keyed: Mutex::default(),
-            site_pages: browse::site_pages(),
-            site: Derived::default(),
-            fixture_source: OnceLock::new(),
-            previews_trimmed: std::sync::Once::new(),
-            browse_details: Mutex::new(Default::default()),
-            download_list: OnceLock::new(),
-            digests: OnceLock::new(),
-            texture_manifest: Derived::default(),
-            steamcmd: Reread::new(),
-            conflicts: RwLock::new(None),
-            conflicts_generation: AtomicU64::new(0),
-            facts: RwLock::default(),
-            facts_runs: AtomicU64::new(0),
-            facts_counted: Default::default(),
-            facts_record: Mutex::new(None),
-            behind: RwLock::new(None),
-            played: Arc::new(RwLock::new(None)),
-            community_problem: RwLock::new(None),
-            list_on_disk: Mutex::new((0, false)),
-            git: OnceLock::new(),
-            log_read: Mutex::new(None),
-            find: find::Find::default(),
-            rescans: crate::jobs::Single::default(),
-            unsubscribing: Mutex::default(),
-            fetched_notes: Mutex::default(),
-            fetched_notes_writes: crate::jobs::Single::default(),
-            log_keeping: crate::jobs::Single::default(),
-            snapshots_named: Arc::default(),
-            records_waiting: Arc::default(),
-            records_writes: crate::jobs::Single::default(),
-            unwritten: Unwritten {
-                said: Arc::default(),
-                bus: bus.clone(),
-            },
-            bus,
-            own_theme: Mutex::default(),
-        }
+        prefs_kept: Arc::default(),
+        prefs_writes: crate::jobs::Single::default(),
+        settings_writes: crate::jobs::Single::default(),
+        notes_writes: crate::jobs::Single::default(),
+        rules_writes: crate::jobs::Single::default(),
+        activated_writes: crate::jobs::Single::default(),
+        activated_kept: Mutex::default(),
+        home,
+        settings_dir,
+            data_dir,
+        given,
+        system_languages: Vec::new(),
+        detected_language: Derived::default(),
+        install: Reread::new(),
+        install_started: AtomicU64::new(0),
+        install_stored: Mutex::new(0),
+        session: OnceLock::new(),
+        notes: OnceLock::new(),
+        user_rules: OnceLock::new(),
+        seen: OnceLock::new(),
+        community: Derived::default(),
+        works_on: Derived::default(),
+        replacements: Derived::default(),
+        workshop_names: Derived::default(),
+        workshop_index: Derived::default(),
+        sweeper: sweep::Sweeper::default(),
+        browse_open: AtomicBool::new(false),
+        fixture: false,
+        vault: Arc::new(secret::Memory::default()),
+        transport: web.clone(),
+        watch: Arc::new(key::Watch::new(web)),
+        keyed: Mutex::default(),
+        site_pages: browse::site_pages(),
+        site: Derived::default(),
+        fixture_source: OnceLock::new(),
+        previews_trimmed: std::sync::Once::new(),
+        browse_details: Mutex::new(Default::default()),
+        download_list: OnceLock::new(),
+        digests: OnceLock::new(),
+        texture_manifest: Derived::default(),
+        steamcmd: Reread::new(),
+        conflicts: RwLock::new(None),
+        conflicts_generation: AtomicU64::new(0),
+        facts: RwLock::default(),
+        facts_runs: AtomicU64::new(0),
+        facts_counted: Default::default(),
+        facts_record: Mutex::new(None),
+        behind: RwLock::new(None),
+        played: Arc::new(RwLock::new(None)),
+        community_problem: RwLock::new(None),
+        list_on_disk: Mutex::new((0, false)),
+        git: OnceLock::new(),
+        log_read: Mutex::new(None),
+        find: find::Find::default(),
+        rescans: crate::jobs::Single::default(),
+        unsubscribing: Mutex::default(),
+        fetched_notes: Mutex::default(),
+        fetched_notes_writes: crate::jobs::Single::default(),
+        log_keeping: crate::jobs::Single::default(),
+        snapshots_named: Arc::default(),
+        records_waiting: Arc::default(),
+        records_writes: crate::jobs::Single::default(),
+        unwritten: Unwritten {
+            said: Arc::default(),
+            bus: bus.clone(),
+        },
+        bus,
+        own_theme: Mutex::default(),
+            setup: RwLock::new(setup),
+        setup_writes: crate::jobs::Single::default(),
+    }
     }
 
     /// What failed to be written since last asked.
@@ -401,7 +411,7 @@ impl App {
     }
 
     pub fn launches_file(&self) -> PathBuf {
-        self.data_dir.join("launches.json")
+        self.own_dir().join("launches.json")
     }
 
     /// What the last scan read from each mod's About.xml and dlls.
@@ -410,7 +420,7 @@ impl App {
     }
 
     pub fn kept_logs_dir(&self) -> PathBuf {
-        self.data_dir.join("logs")
+        self.own_dir().join("logs")
     }
 
     pub fn git(&self) -> &Option<String> {
@@ -418,7 +428,7 @@ impl App {
     }
 
     pub fn notes_file(&self) -> PathBuf {
-        self.data_dir.join("notes.json")
+        self.own_dir().join("notes.json")
     }
 
     pub fn user_rules_file(&self) -> PathBuf {
@@ -426,7 +436,7 @@ impl App {
     }
 
     pub fn seen_file(&self) -> PathBuf {
-        self.data_dir.join("seen.txt")
+        self.own_dir().join("seen.txt")
     }
 
     pub fn settings(&self) -> RwLockReadGuard<'_, Settings> {
@@ -439,15 +449,28 @@ impl App {
         name: &str,
         value: &str,
     ) -> Result<(), rimstack_core::base::error::Error> {
-        let mut settings = self.settings.writing();
-        settings.set(name, value)?;
-        write_behind(
-            &self.settings_writes,
-            &self.unwritten,
-            self.settings_file(),
-            settings.clone(),
-            Settings::write,
-        );
+        let (shared, file, kept) = {
+            let mut setup = self.setup.writing();
+            let kept = setup.set(&self.data_dir, name, value)?;
+            *self.settings.writing() = setup.merged();
+            kept
+        };
+        match shared {
+            true => write_behind(
+                &self.settings_writes,
+                &self.unwritten,
+                self.settings_file(),
+                kept,
+                Settings::write,
+            ),
+            false => write_behind(
+                &self.setup_writes,
+                &self.unwritten,
+                file,
+                kept,
+                Settings::write,
+            ),
+        }
         Ok(())
     }
 
@@ -459,6 +482,7 @@ impl App {
         }
         let started = std::time::Instant::now();
         while !(self.settings_writes.idle()
+            && self.setup_writes.idle()
             && self.prefs_writes.idle()
             && self.notes_writes.idle()
             && self.rules_writes.idle()
@@ -506,7 +530,12 @@ impl App {
     }
 
     fn find_paths(&self) -> paths::Paths {
-        let mut given = self.given.clone();
+        // Under "Default" the environment answers first, as ever; another
+        // setup names its own folders, or falls back to it.
+        let mut given = match self.setup_is_default() {
+            true => self.given.clone(),
+            false => paths::Overrides::default(),
+        };
         let settings = self.settings();
         let set = |name: &str| settings.get(name).map(PathBuf::from);
         given.game = given.game.or(set("game"));
@@ -710,10 +739,28 @@ impl App {
         let Some(config) = paths.config.as_ref() else {
             return Vec::new();
         };
-        vec![
+        let mut logs = vec![
             config.join("Player.log"),
             config.join("Logs").join("Player.log"),
-        ]
+        ];
+        // Unity's own log ignores `-savedatafolder`: under another setup it
+        // can still land in the game's everyday settings folder.
+        if !self.setup_is_default() {
+            let native = paths::native_settings(
+                rimstack_core::rimworld::paths::Os::running(),
+                &self.home,
+                // Steam's home for the game, as `paths` would find it without the game's folder.
+                &self.home,
+                paths.game_version.as_deref(),
+            );
+            for dir in native {
+                let log = dir.join("Player.log");
+                if !logs.contains(&log) {
+                    logs.push(log);
+                }
+            }
+        }
+        logs
     }
 
     pub fn log_written(&self) -> u64 {
