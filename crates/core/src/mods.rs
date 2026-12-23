@@ -22,6 +22,7 @@ pub mod lock;
 pub mod opacity;
 pub mod ordering;
 pub mod packed;
+pub mod removal;
 pub mod rules;
 pub mod session;
 pub mod share;
