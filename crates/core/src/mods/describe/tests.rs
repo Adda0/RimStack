@@ -330,12 +330,13 @@ fn a_mod_is_outdated_unless_trusted_or_version_warnings_are_off() {
 fn code_and_rules_read_as_plain_lines() {
     let code =
         |facts: &Facts| -> Vec<String> { code(facts).iter().map(Sentence::to_string).collect() };
-    let aims = |aims_of: &[Aim], also: &[Vec<String>], most: usize| -> Vec<(String, String)> {
-        aims(aims_of, also, most)
-            .iter()
-            .map(|(name, note)| (name.to_string(), note.to_string()))
-            .collect()
-    };
+    let aims =
+        |aims_of: &[Aim], also: &[Vec<(&str, Does)>], most: usize| -> Vec<(String, String)> {
+            aims(aims_of, also, most)
+                .iter()
+                .map(|(name, note)| (name.to_string(), note.to_string()))
+                .collect()
+        };
     assert!(code(&Facts::default()).is_empty());
     let facts = Facts {
         types: 1,
@@ -383,9 +384,10 @@ fn code_and_rules_read_as_plain_lines() {
         aim("Other", None, true),
         unknown.clone(),
     ];
-    assert_eq!(
-        also_patching(std::slice::from_ref(&unknown), &[("Second", &theirs)]),
-        [Vec::<String>::new()]
+    assert!(
+        also_patching(std::slice::from_ref(&unknown), &[("Second", &theirs)])
+            .iter()
+            .all(Vec::is_empty)
     );
     assert_eq!(
         aims(&[unknown], &[], 9),
@@ -396,24 +398,22 @@ fn code_and_rules_read_as_plain_lines() {
     );
     let others: [(&str, &[Aim]); 2] = [("Second", &theirs), ("Third", &patched[1..2])];
     let also = also_patching(&patched, &others);
-    assert_eq!(
-        also,
-        [
-            vec![],
-            vec!["Third".to_string()],
-            vec!["Second".to_string()]
-        ]
-    );
+    let named = |also: &[Vec<(&str, Does)>]| {
+        also.iter()
+            .map(|one| one.iter().map(|(n, _)| n.to_string()).collect::<Vec<_>>())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(named(&also), [vec![], vec!["Third"], vec!["Second"]]);
     assert_eq!(
         aims(&patched, &also, 2),
         [
             (
                 "Verse.Pawn.Draw".to_string(),
-                "postfix; also Third".to_string()
+                "postfix; also Third (unlikely to clash: only adds after)".to_string()
             ),
             (
                 "Verse.Pawn.Kill".to_string(),
-                "while playing, postfix; also Second".to_string()
+                "while playing, postfix; also Second (may clash)".to_string()
             ),
             ("1 more".to_string(), "".to_string())
         ]
