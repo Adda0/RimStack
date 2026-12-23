@@ -614,6 +614,7 @@ fn nothing_found() -> crate::workspace::Conflicts {
         xml_found: Default::default(),
         removal: Default::default(),
         assemblies: Default::default(),
+        miscased: Default::default(),
     }
 }
 
@@ -945,6 +946,27 @@ fn an_active_mod_bundling_harmony_is_warned_about_and_filtered() {
     assert!(own.iter().any(|t| t.key == "assembly-harmony"), "{own:?}");
     order.set_filter("is:assemblies");
     assert_eq!(order.list(Side::Active).matching(), 1);
+}
+
+#[test]
+fn a_load_folder_named_in_other_letter_case_is_warned_about_where_case_counts() {
+    let (tmp, app) = installed();
+    std::fs::create_dir_all(tmp.path().join("game/Mods/roads/Common")).unwrap();
+    std::fs::write(
+        tmp.path().join("game/Mods/roads/LoadFolders.xml"),
+        "<loadFolders><v1.6><li>/</li><li>common</li></v1.6></loadFolders>",
+    )
+    .unwrap();
+    let mut order = LoadOrder::read(&app, true, None);
+    order.take(&app, Side::Inactive, 0, None);
+    let members = order.files_to_read(&app).unwrap();
+    app.read_active_files(members);
+    order.recheck(&app);
+    let told = order.troubles()[1]
+        .iter()
+        .any(|t| t.key == "loadfolders-case");
+    let case_counts = !tmp.path().join("game/Mods/roads/common").is_dir();
+    assert_eq!(told, case_counts, "{:?}", order.troubles()[1]);
 }
 
 #[test]

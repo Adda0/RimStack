@@ -107,11 +107,11 @@ fn a_mod_loaded_against_its_own_rules_is_warned_with_sort_as_the_fix() {
     let abouts = [
         (
             "switch",
-            "<ModMetaData><packageId>a.switch</packageId><name>Switch</name><modDependencies><li><packageId>a.frame</packageId></li></modDependencies><loadAfter><li>A.Frame</li></loadAfter></ModMetaData>",
+            "<ModMetaData><packageId>a.switch</packageId><name>Switch</name><supportedVersions><li>1.6</li></supportedVersions><modDependencies><li><packageId>a.frame</packageId></li></modDependencies><loadAfter><li>A.Frame</li></loadAfter></ModMetaData>",
         ),
         (
             "frame",
-            "<ModMetaData><packageId>a.frame</packageId><name>Frame</name></ModMetaData>",
+            "<ModMetaData><packageId>a.frame</packageId><name>Frame</name><supportedVersions><li>1.6</li></supportedVersions></ModMetaData>",
         ),
     ];
     for (folder, about) in abouts {
@@ -159,6 +159,44 @@ fn a_mod_loaded_against_its_own_rules_is_warned_with_sort_as_the_fix() {
     );
     assert!(wrong[1].is_empty());
     assert!(check(["a.frame", "a.switch"]).iter().all(Vec::is_empty));
+}
+
+#[test]
+fn a_mod_listing_no_game_version_is_warned_once_not_as_made_for_another() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("Mods");
+    let abouts = [
+        (
+            "bare",
+            "<ModMetaData><packageId>a.bare</packageId><name>Bare</name><supportedVersions/></ModMetaData>",
+        ),
+        (
+            "none",
+            "<ModMetaData><packageId>a.none</packageId><name>None</name></ModMetaData>",
+        ),
+    ];
+    for (folder, about) in abouts {
+        fs::create_dir_all(root.join(folder).join("About")).unwrap();
+        fs::write(root.join(folder).join("About/About.xml"), about).unwrap();
+        fs::write(root.join(folder).join("About/PublishedFileId.txt"), "1000").unwrap();
+    }
+    let roots = [ModRoot {
+        path: root,
+        source: Source::Local,
+    }];
+    let active = ["a.bare".to_string(), "a.none".to_string()];
+    let library = build(scan(&roots), &active, "1.6");
+    let found = troubles(
+        &library,
+        &library.active,
+        Versions::CheckedBut(&HashSet::new()),
+        &Names::new(),
+        &Replaced::new(),
+    );
+    for own in &found {
+        let keys: Vec<&str> = own.iter().map(|t| t.key.as_str()).collect();
+        assert_eq!(keys, ["no-versions"], "{own:?}");
+    }
 }
 
 #[test]
@@ -500,7 +538,7 @@ fn library_of(
         fs::create_dir_all(own.join("About")).unwrap();
         fs::create_dir_all(own.join("Assemblies")).unwrap();
         let about = format!(
-            "<ModMetaData><packageId>{id}</packageId><name>{folder}</name>{more}</ModMetaData>"
+            "<ModMetaData><packageId>{id}</packageId><name>{folder}</name><supportedVersions><li>1.7</li></supportedVersions>{more}</ModMetaData>"
         );
         fs::write(own.join("About/About.xml"), about).unwrap();
         for dll in *dlls {

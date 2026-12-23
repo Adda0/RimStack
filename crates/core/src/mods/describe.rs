@@ -306,6 +306,24 @@ pub fn incomplete(
             .is_some_and(|keys| keys.contains("no-workshop-id"))
 }
 
+/// About.xml listing no game version: the game logs it and its mod list marks the mod as made for
+/// another version. Official content lists none and is not asked to.
+pub fn unversioned(library: &Library, m: &Mod) -> Option<Trouble> {
+    let about = library.get(m.installed?)?.about.as_ref().ok()?;
+    if official(library, m) || !about.supported_versions.is_empty() {
+        return None;
+    }
+    Some(Trouble {
+        error: false,
+        words: say!(
+            "Names no game version in About.xml under supportedVersions: the game logs it as an error and marks the mod as made for another version."
+        ),
+        short: say!("No supported versions"),
+        fix: Fix::None,
+        key: "no-versions".to_string(),
+    })
+}
+
 pub fn troubles(
     library: &Library,
     mods: &[Mod],
@@ -477,6 +495,7 @@ pub fn troubles(
         if let Some(lack) = lacking(library, m) {
             own.push(lack);
         }
+        own.extend(unversioned(library, m));
     }
     all
 }
