@@ -184,7 +184,13 @@ impl Shell {
             ));
             let range = 0..head.len();
             let stays = kept.map(|kept| put(&say!("Kept active: {}.", kept)));
-            let said: Vec<String> = [Some(head), stays, Some(rest), Some(then)]
+            let first = (!hunt.first.is_empty()).then(|| {
+                put(&say!(
+                    "Added since the last launch without errors, these are tried first: {}",
+                    hunt.first.join(", ")
+                ))
+            });
+            let said: Vec<String> = [Some(head), stays, Some(rest), Some(then), first]
                 .into_iter()
                 .flatten()
                 .collect();

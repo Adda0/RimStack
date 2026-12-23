@@ -6,6 +6,7 @@ use crate::mods::library::Library;
 use crate::mods::list::Mod;
 use crate::rimworld::paths::Source;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::Path;
 
 /// Whether the kept mods break with every suspect off, which the first round asks.
@@ -21,6 +22,9 @@ enum Alone {
 pub struct Bisect {
     pub original: Vec<String>,
     pub suspects: Vec<usize>,
+    /// `original` places of the mods added since the launch without errors, tried first.
+    #[serde(default)]
+    seeded: Vec<usize>,
     requires: Vec<Vec<usize>>,
     /// Absent, as `alone`, from a search written before mods could be kept active.
     #[serde(default)]
@@ -30,10 +34,22 @@ pub struct Bisect {
 }
 
 impl Bisect {
-    pub fn new(original: Vec<String>, fixed: &[bool], requires: Vec<Vec<usize>>) -> Self {
+    /// `first` marks the mods to be tried first: they end the suspects, and `off` takes the
+    /// last half of them, so they are switched off in the first round.
+    pub fn new(
+        original: Vec<String>,
+        fixed: &[bool],
+        first: &[bool],
+        requires: Vec<Vec<usize>>,
+    ) -> Self {
         let suspect = |at: &usize| !fixed.get(*at).copied().unwrap_or(false);
+        let seeded = |at: &usize| first.get(*at).copied().unwrap_or(false);
+        let (rest, seed): (Vec<usize>, Vec<usize>) = (0..original.len())
+            .filter(suspect)
+            .partition(|at| !seeded(at));
         Self {
-            suspects: (0..original.len()).filter(suspect).collect(),
+            suspects: [rest, seed].concat(),
+            seeded: (0..original.len()).filter(suspect).filter(seeded).collect(),
             original,
             requires,
             kept: Vec::new(),
@@ -56,6 +72,14 @@ impl Bisect {
         }
         self.kept = kept;
         self
+    }
+    /// The mods added since the launch without errors still suspected.
+    pub fn seeded(&self) -> Vec<&str> {
+        self.seeded
+            .iter()
+            .filter(|at| self.suspects.contains(at))
+            .map(|&at| self.original[at].as_str())
+            .collect()
     }
 
     fn with_dependents(&self, mut off: Vec<bool>) -> Vec<bool> {
@@ -157,8 +181,9 @@ impl Bisect {
     }
 }
 
-/// `kept` are ids of the list, as it writes them or without their `_steam`.
-pub fn start(library: &Library, mods: &[Mod], kept: &[String]) -> Bisect {
+/// `kept` are ids of the list, as it writes them or without their `_steam`; so are `recent`, the
+/// mods added since the last launch without errors.
+pub fn start(library: &Library, mods: &[Mod], kept: &[String], recent: &HashSet<String>) -> Bisect {
     let abouts = library.abouts(mods);
     let position = crate::mods::rules::positions(&abouts);
     let installed = |m: &Mod| library.get(m.installed?);
@@ -183,9 +208,11 @@ pub fn start(library: &Library, mods: &[Mod], kept: &[String]) -> Bisect {
     let kept: Vec<String> = kept.iter().map(|id| key(id)).collect();
     let kept = (0..mods.len()).filter(|at| kept.contains(&key(&mods[*at].id)));
     let kept = kept.collect();
+    let first: Vec<bool> = mods.iter().map(|m| recent.contains(&key(&m.id))).collect();
     Bisect::new(
         mods.iter().map(|m| m.id.clone()).collect(),
         &fixed,
+        &first,
         requires,
     )
     .keeping(kept)
@@ -221,12 +248,17 @@ mod tests {
         }];
         let active = ["a.user".to_string(), "a.lib".to_string()];
         let library = build(scan(&roots), &active, "1.6");
-        let search = start(&library, &library.active, &[]);
+        let search = start(&library, &library.active, &[], &HashSet::new());
         assert_eq!(search.original, active);
         assert_eq!(search.suspects, [0, 1]);
         assert_eq!(search.requires, [vec![1], vec![]]);
         assert_eq!(search.list(), ["a.lib"]);
-        let keeping = start(&library, &library.active, &["A.Lib_steam".to_string()]);
+        let keeping = start(
+            &library,
+            &library.active,
+            &["A.Lib_steam".to_string()],
+            &HashSet::new(),
+        );
         assert_eq!(keeping.kept, [1]);
         assert_eq!(keeping.suspects, [0]);
     }
@@ -250,7 +282,7 @@ mod tests {
     fn every_mod_is_found_in_as_many_rounds_as_promised() {
         for n in [1, 2, 3, 8, 13, 100] {
             for culprit in 0..n {
-                let search = Bisect::new(ids(n), &[], vec![Vec::new(); n]);
+                let search = Bisect::new(ids(n), &[], &[], vec![Vec::new(); n]);
                 let promised = search.rounds_left();
                 let (found, rounds) = hunt(search, &format!("mod.{culprit}"));
                 assert_eq!(found, format!("mod.{culprit}"));
@@ -265,7 +297,7 @@ mod tests {
     #[test]
     fn the_game_and_its_expansions_are_never_suspected_or_switched_off() {
         let fixed = [true, true, false, false, false];
-        let search = Bisect::new(ids(5), &fixed, vec![Vec::new(); 5]);
+        let search = Bisect::new(ids(5), &fixed, &[], vec![Vec::new(); 5]);
         assert_eq!(search.suspects, [2, 3, 4]);
         assert_eq!(search.list(), ["mod.0", "mod.1", "mod.2", "mod.3"]);
         let (found, _) = hunt(search, "mod.4");
@@ -275,12 +307,12 @@ mod tests {
     #[test]
     fn a_mod_goes_off_with_the_mod_it_needs() {
         let requires = vec![vec![1], vec![3], vec![], vec![]];
-        let search = Bisect::new(ids(4), &[], requires.clone());
+        let search = Bisect::new(ids(4), &[], &[], requires.clone());
         assert_eq!(search.off(), [true, false, true, false]);
         assert_eq!(search.list(), ["mod.1", "mod.3"]);
         for culprit in 0..4 {
             let (found, _) = hunt(
-                Bisect::new(ids(4), &[], requires.clone()),
+                Bisect::new(ids(4), &[], &[], requires.clone()),
                 &format!("mod.{culprit}"),
             );
             assert_eq!(found, format!("mod.{culprit}"));
@@ -292,7 +324,7 @@ mod tests {
         let requires = vec![vec![], vec![0], vec![0], vec![0]];
         for culprit in 0..4 {
             let (found, _) = hunt(
-                Bisect::new(ids(4), &[], requires.clone()),
+                Bisect::new(ids(4), &[], &[], requires.clone()),
                 &format!("mod.{culprit}"),
             );
             assert_eq!(found, format!("mod.{culprit}"));
@@ -300,12 +332,26 @@ mod tests {
     }
 
     #[test]
+    fn the_mods_added_since_the_last_launch_without_errors_go_off_first() {
+        let first = [true, false, false, true];
+        let search = Bisect::new(ids(4), &[], &first, vec![vec![]; 4]);
+        // The first round takes off the two seeded mods, the seasoned ones stay.
+        assert_eq!(search.off(), [true, false, false, true]);
+        assert_eq!(search.list(), ["mod.1", "mod.2"], "{:?}", search.suspects);
+        assert_eq!(search.seeded(), ["mod.0", "mod.3"]);
+        let six = [true, false, false, false, false, true];
+        let (found, rounds) = hunt(Bisect::new(ids(6), &[], &six, vec![vec![]; 6]), "mod.1");
+        assert_eq!(found, "mod.1");
+        assert!(rounds <= 3, "{rounds} rounds");
+    }
+
+    #[test]
     fn mods_that_need_each_other_cannot_be_told_apart() {
-        let search = Bisect::new(ids(2), &[], vec![vec![1], vec![0]]);
+        let search = Bisect::new(ids(2), &[], &[], vec![vec![1], vec![0]]);
         assert!(search.is_stuck());
         assert_eq!(search.found(), None);
         assert_eq!(search.list(), ids(2));
-        assert!(!Bisect::new(ids(2), &[], vec![vec![], vec![]]).is_stuck());
+        assert!(!Bisect::new(ids(2), &[], &[], vec![vec![], vec![]]).is_stuck());
     }
 
     fn conflict_with(mut search: Bisect, kept: &str, other: &str) -> (Option<String>, u32) {
@@ -325,7 +371,7 @@ mod tests {
         for n in [2, 3, 8, 13, 100] {
             for kept in [0, n / 2, n - 1] {
                 for other in (0..n).filter(|at| *at != kept) {
-                    let search = Bisect::new(ids(n), &[], vec![vec![]; n]).keeping(vec![kept]);
+                    let search = Bisect::new(ids(n), &[], &[], vec![vec![]; n]).keeping(vec![kept]);
                     let promised = search.rounds_left();
                     let other = format!("mod.{other}");
                     let (found, rounds) = conflict_with(search, &format!("mod.{kept}"), &other);
@@ -339,7 +385,7 @@ mod tests {
     #[test]
     fn what_a_kept_mod_requires_stays_active_with_it() {
         let requires = vec![vec![], vec![0], vec![1], vec![0], vec![]];
-        let search = Bisect::new(ids(5), &[], requires).keeping(vec![2]);
+        let search = Bisect::new(ids(5), &[], &[], requires).keeping(vec![2]);
         assert_eq!(search.suspects, [3, 4]);
         assert_eq!(search.list(), ["mod.0", "mod.1", "mod.2"]);
         let (found, _) = conflict_with(search, "mod.2", "mod.3");
@@ -349,7 +395,7 @@ mod tests {
     #[test]
     fn a_kept_mod_broken_by_itself_blames_no_other() {
         for n in [2, 6] {
-            let mut search = Bisect::new(ids(n), &[], vec![vec![]; n]).keeping(vec![0]);
+            let mut search = Bisect::new(ids(n), &[], &[], vec![vec![]; n]).keeping(vec![0]);
             assert!(search.tests_kept_alone());
             assert_eq!(search.found(), None);
             assert_eq!(search.list(), ["mod.0"]);
@@ -368,7 +414,7 @@ mod tests {
         let search = Bisect::read(&file).unwrap();
         assert_eq!(
             search,
-            Bisect::new(vec!["a".into(), "b".into()], &[], vec![vec![]; 2])
+            Bisect::new(vec!["a".into(), "b".into()], &[], &[], vec![vec![]; 2])
         );
     }
 
@@ -377,7 +423,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("kept/bisect.json");
         assert_eq!(Bisect::read(&file), None);
-        let mut search = Bisect::new(ids(6), &[true], vec![vec![]; 6]);
+        let mut search = Bisect::new(ids(6), &[true], &[true], vec![vec![]; 6]);
         search.answer(false);
         search.write(&file).unwrap();
         assert_eq!(Bisect::read(&file), Some(search.clone()));

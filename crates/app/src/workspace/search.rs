@@ -20,6 +20,8 @@ pub struct Hunt {
     pub kept: Vec<String>,
     pub tests_kept_alone: bool,
     pub kept_break_alone: bool,
+    /// Added since the last launch without errors, and so tried first; empty for none.
+    pub first: Vec<String>,
 }
 
 impl App {
@@ -65,6 +67,7 @@ impl App {
                 .collect(),
             tests_kept_alone: search.tests_kept_alone(),
             kept_break_alone: search.kept_break_alone(),
+            first: search.seeded().iter().map(|id| name(id)).collect(),
         }
     }
 
@@ -101,7 +104,13 @@ impl App {
         let Ok((library, _)) = &*loaded else {
             return Hunt::default();
         };
-        let search = bisect::start(library, &library.arrange(list).active, kept);
+        let record = rimstack_core::kept::launches::read(&self.launches_file());
+        let identity = |written: &str| written.to_string();
+        let recent: std::collections::HashSet<String> =
+            rimstack_core::kept::launches::since_clean(&record, list, &identity)
+                .map(|since| since.added.into_iter().collect())
+                .unwrap_or_default();
+        let search = bisect::start(library, &library.arrange(list).active, kept, &recent);
         self.keep_search(&search);
         self.shown(Some(&search))
     }
