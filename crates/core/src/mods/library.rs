@@ -5,7 +5,6 @@ use crate::base::translate::named;
 use crate::base::versions::latest;
 use crate::said;
 
-use crate::base::stamp::FolderStamp;
 use crate::mods::conflicts;
 use crate::mods::list::{Category, Mod};
 use crate::rimworld::about::{self, About};
@@ -20,6 +19,7 @@ use crate::rimworld::workshop::is_id;
 use rayon::prelude::*;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 pub use crate::mods::classify::Kinds;
 use crate::mods::classify::{Standing, classify};
@@ -37,7 +37,7 @@ pub struct Installed {
     pub kinds: Kinds,
     /// The names of its DLLs, in lower case, sorted, whatever the game version.
     pub assemblies: Vec<String>,
-    /// Empty until `read_code`.
+    /// Empty until `load` reads it; `scan` alone leaves it so.
     pub code: Code,
     pub preview: Option<PathBuf>,
     pub git: bool,
@@ -182,21 +182,28 @@ fn created(path: &Path) -> Option<u64> {
     Some(since.as_secs())
 }
 
-fn read_mod(path: PathBuf, source: Source) -> Installed {
+fn read_about(file: &Path) -> Result<About, Error> {
+    std::fs::read(file)
+        .map_err(|e| Error::file(file, e))
+        .and_then(|bytes| about::parse(&bytes))
+}
+
+fn read_mod(path: PathBuf, source: Source, kept: &mut Entry, tally: &Tally) -> Installed {
     let about::Located {
         about: located,
         preview,
     } = about::located(&path);
     let leftover = located.is_none() && source == Source::Workshop;
-    let about = match located {
-        None => Err(Error::format(said!("no About.xml"))),
-        Some(file) => std::fs::read(&file)
-            .map_err(|e| Error::file(&file, e))
-            .and_then(|bytes| about::parse(&bytes)),
-    };
+    let about = kept.about(located.as_deref(), tally, read_about);
+    let about = about.unwrap_or_else(|| Err(Error::format(said!("no About.xml"))));
+    // The PublishedFileId.txt a local copy may carry is kept with the About.xml read.
+    let named_file = about::published_file_id_file(&path);
+    let named = kept.named(named_file.as_deref(), tally, about::published_file_id_in);
     let published = match source {
         Source::Official | Source::Workshop => true,
-        Source::Local => about::published_file_id(&path).is_some(),
+        Source::Local => named
+            .as_deref()
+            .is_some_and(crate::rimworld::workshop::is_id),
     };
     let (kinds, assemblies) = kinds(&path);
     Installed {
@@ -221,7 +228,13 @@ fn read_mod(path: PathBuf, source: Source) -> Installed {
 
 /// Sorted by source, then folder name.
 pub fn scan(roots: &[ModRoot]) -> Vec<Installed> {
-    let folders: Vec<(PathBuf, Source)> = roots
+    let read = scan_kept(roots, &mut Remembered::fresh(""), &Tally::default());
+    read.into_iter().map(|(m, _)| m).collect()
+}
+
+/// Files whose stamps match what `kept` holds are not read again.
+fn scan_kept(roots: &[ModRoot], kept: &mut Remembered, tally: &Tally) -> Vec<(Installed, Entry)> {
+    let folders: Vec<(PathBuf, Source, Entry)> = roots
         .iter()
         .flat_map(|root| {
             std::fs::read_dir(&root.path)
@@ -239,12 +252,16 @@ pub fn scan(roots: &[ModRoot]) -> Vec<Installed> {
                     (e.path(), source)
                 })
         })
+        .map(|(path, source)| {
+            let entry = kept.take(&path);
+            (path, source, entry)
+        })
         .collect();
-    let mut mods: Vec<Installed> = folders
+    let mut mods: Vec<(Installed, Entry)> = folders
         .into_par_iter()
-        .map(|(path, source)| read_mod(path, source))
+        .map(|(path, source, mut entry)| (read_mod(path, source, &mut entry, tally), entry))
         .collect();
-    mods.sort_by(|a, b| (a.source, &a.folder).cmp(&(b.source, &b.folder)));
+    mods.sort_by(|(a, _), (b, _)| (a.source, &a.folder).cmp(&(b.source, &b.folder)));
     mods
 }
 
@@ -285,51 +302,6 @@ pub fn resolve_active<'a>(active: &'a [String], mods: &'a [Installed]) -> Vec<Re
         .collect()
 }
 
-/// Textures and sounds count only by name; their files are many.
-fn code_stamp(mod_root: &Path, game: u64, game_version: &str) -> code_kept::Stamp {
-    let named =
-        |names: &[&str], name: &std::ffi::OsStr| names.iter().any(|n| name.eq_ignore_ascii_case(n));
-    code_kept::Stamp {
-        stamp: FolderStamp::with_files(
-            mod_root,
-            |name| named(&[".git"], name),
-            |name| named(&["textures", "sounds"], name),
-        ),
-        game,
-        version: game_version.to_string(),
-    }
-}
-
-/// Nothing is read without the game's own code to hold it against. A mod is read again only
-/// once its files or the game changed since it was `kept`.
-pub fn read_code(mods: &mut [Installed], game: Option<&Game>, game_version: &str, kept: &CodeKept) {
-    let Some(game) = game else {
-        return;
-    };
-    let has_code =
-        |m: &Installed| (m.kinds.assemblies || m.kinds.defs) && m.source != Source::Official;
-    mods.par_iter_mut().filter(|m| has_code(m)).for_each(|m| {
-        let stamp = game.stamp().map(|g| code_stamp(&m.path, g, game_version));
-        if let Some((code, made)) = stamp.as_ref().and_then(|s| kept.get(&m.path, s)) {
-            (m.code, m.kinds.made) = (code, made);
-            return;
-        }
-        if m.kinds.assemblies {
-            m.code = crate::rimworld::code::read(&m.path, game_version, game);
-        }
-        if m.code.facts.types == 0 {
-            let may_load = loadfolders::every_folder(&m.path, game_version);
-            m.kinds.made = made::read(&may_load, game);
-        }
-        if let Some(stamp) = stamp {
-            kept.put(&m.path, stamp, m.code.clone(), m.kinds.made);
-        }
-    });
-    if game.stamp().is_some() {
-        kept.keep_only(mods.iter().filter(|m| has_code(m)).map(|m| &*m.path));
-    }
-}
-
 /// `game` is the game's folder: up to 1.6 its textures cannot be read, and none counts.
 fn read_textures(mods: &mut [Installed], game: &Path, game_version: &str) {
     let of_game = gametextures::packed(game);
@@ -355,6 +327,48 @@ fn read_sounds(mods: &mut [Installed], game_version: &str) {
             let folders = loadfolders::every_folder(&m.path, game_version);
             m.kinds.sounds = sounds::mostly(&folders);
         });
+}
+
+fn has_code(m: &Installed) -> bool {
+    m.kinds.assemblies && m.source != Source::Official
+}
+
+/// Each mod's code, taking what `kept` holds for dlls whose stamps did not change. `game` is
+/// read only when some mod's code is; without it no code is read.
+fn read_code_kept(
+    mods: &mut [(Installed, Entry)],
+    game: &(impl std::ops::Deref<Target = Option<Game>> + Sync),
+    keep: bool,
+    game_version: &str,
+    tally: &Tally,
+) {
+    mods.par_iter_mut().for_each(|(m, entry)| {
+        if !has_code(m) {
+            entry.forget_code(tally);
+            return;
+        }
+        let dlls = crate::rimworld::code::dlls(&m.path, game_version);
+        let stamped = keep.then(|| remembered::stamps(&dlls)).flatten();
+        if let Some(code) = entry.kept_code(stamped.as_deref()) {
+            m.code = code.clone();
+            return;
+        }
+        match &**game {
+            Some(game) => {
+                m.code = crate::rimworld::code::read(&m.path, game_version, game);
+                entry.keep_code(stamped, &m.code, tally);
+            }
+            None => entry.forget_code(tally),
+        }
+    });
+    // The texture and sound patches a mod makes are judged on its code, cached or read now.
+    mods.par_iter_mut().for_each(|(m, _)| {
+        let Some(game) = &**game else { return };
+        if m.source != Source::Official && m.code.facts.types == 0 {
+            let may_load = loadfolders::every_folder(&m.path, game_version);
+            m.kinds.made = made::read(&may_load, game);
+        }
+    });
 }
 
 fn before_game(mods: &[Installed], game_version: &str) -> std::collections::HashSet<String> {
@@ -825,7 +839,15 @@ pub fn build(mods: Vec<Installed>, active: &[String], game_version: &str) -> Lib
     library
 }
 
-pub fn load(paths: &Paths, code: &CodeKept) -> Result<Library, Error> {
+/// `kept`: the file that keeps what this scan read for the next; `None` reads everything.
+pub fn load(paths: &Paths, kept: Option<&Path>) -> Result<Library, Error> {
+    load_counted(paths, kept, &Tally::default())
+}
+
+pub(crate) fn load_counted(
+    paths: &Paths,
+    kept: Option<&Path>,
+    tally: &Tally,) -> Result<Library, Error> {
     let roots = paths.roots();
     if roots.is_empty() {
         return Err(Error::refused(said!(
@@ -839,24 +861,57 @@ pub fn load(paths: &Paths, code: &CodeKept) -> Result<Library, Error> {
     })?;
     let active = crate::rimworld::modsconfig::read(&config)?.active;
     let version = paths.game_version.as_deref().unwrap_or_default();
-    let (mut mods, game) = rayon::join(
-        || scan(&roots),
-        || paths.game.as_deref().and_then(Game::find),
-    );
-    read_code(&mut mods, game.as_ref(), version, code);
+    let mut remembered = match kept {
+        Some(file) => Remembered::read(file, version),
+        None => Remembered::fresh(version),
+    };
+    let game_dll = paths.game.as_deref().and_then(Game::locate);
+    let find_game = || paths.game.as_deref().and_then(Game::find);
+    let same_game = remembered.same_game(game_dll.as_deref(), tally);
+    let keep = kept.is_some() && remembered.game_known();
+    // Another game reads every mod's code: its own is read beside the scan.
+    let (mut mods, found) = match same_game {
+        true => (scan_kept(&roots, &mut remembered, tally), None),
+        false => {
+            let (mods, found) =
+                rayon::join(|| scan_kept(&roots, &mut remembered, tally), find_game);
+            (mods, Some(found))
+        }
+    };
+    let game = LazyLock::new(|| found.unwrap_or_else(find_game));
+    read_code_kept(&mut mods, &game, keep, version, tally);
+    if let Some(file) = kept {
+        crate::note!(
+            "mods_read about={} code={} of {}",
+            tally.about(),
+            tally.code(),
+            mods.len()
+        );
+        let entries = mods
+            .iter_mut()
+            .map(|(m, e)| (m.path.as_path(), std::mem::take(e)));
+        let remembered = remembered.next(entries, tally);
+        if tally.changed()
+            && let Err(problem) = remembered.write(file)
+        {
+            crate::problem!("{problem}");
+        }
+    }
+    let mods = mods.into_iter().map(|(m, _)| m).collect();
     read_sounds(&mut mods, version);
-    if let Some(game) = &paths.game {
-        read_textures(&mut mods, game, version);
+    if let Some(folder) = &paths.game {
+        read_textures(&mut mods, folder, version);
     }
     let mut library = build(mods, &active, version);
     library.game_assemblies = game.as_ref().map(|g| g.ships().clone()).unwrap_or_default();
     Ok(library)
 }
 
-mod code_kept;
+pub mod remembered;
+use remembered::{Entry, Remembered, Tally};
+
 mod copies;
 mod mod_id;
-pub use code_kept::CodeKept;
 pub use copies::{Copies, Loaded};
 #[cfg(test)]
 mod real;

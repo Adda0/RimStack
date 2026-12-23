@@ -284,6 +284,17 @@ fn named_assemblies(loaded: &[PathBuf], names: &HashSet<String>) -> Vec<PathBuf>
     found
 }
 
+/// The dlls [`read`] takes for a mod, sorted: those in the `Assemblies` folders the game loads.
+pub fn dlls(mod_root: &Path, game_version: &str) -> Vec<PathBuf> {
+    let mut dlls: Vec<PathBuf> = (assembly_folders(mod_root, game_version).into_iter())
+        .flat_map(|folder| std::fs::read_dir(folder).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("dll")))
+        .collect();
+    dlls.sort();
+    dlls
+}
+
 /// Only assemblies that reference `Assembly-CSharp` count: bundled libraries
 /// say nothing about the mod.
 fn read_assembly(dll: &Path, game: &Game, code: &mut Code, asked: &mut Asked) {

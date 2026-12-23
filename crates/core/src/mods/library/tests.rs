@@ -258,7 +258,11 @@ fn what_a_mod_is_made_of_is_read_only_where_it_has_no_code() {
         source: Source::Local,
     }]);
     let game = Game::read(&code("mscorlib")).unwrap();
-    read_code(&mut mods, Some(&game), "1.7", &CodeKept::default());
+    let mut mods: Vec<_> = mods
+        .into_iter()
+        .map(|m| (m, remembered::Entry::default()))
+        .collect();
+    read_code_kept(&mut mods, &Some(game), false, "1.7", &remembered::Tally::default());
     let made: Vec<_> = mods
         .iter()
         .map(|m| (m.folder.as_str(), m.kinds.made.map(|made| made.pictures)))
@@ -272,64 +276,6 @@ fn what_a_mod_is_made_of_is_read_only_where_it_has_no_code() {
             ("patch", None)
         ]
     );
-}
-
-#[test]
-fn a_mod_s_code_is_read_again_only_once_its_files_or_the_game_changed() {
-    use crate::rimworld::dotnet::build::Builder;
-    let dir = tempfile::tempdir().unwrap();
-    let (game_dir, mods) = (dir.path().join("game"), dir.path().join("mods"));
-    let mut b = Builder::new();
-    b.type_def("Verse", "Pawn", 0);
-    fs::create_dir_all(&game_dir).unwrap();
-    fs::write(game_dir.join("Assembly-CSharp.dll"), b.finish()).unwrap();
-    let game = Game::find(&game_dir).unwrap();
-    add_mod(
-        &mods,
-        "art",
-        &about("art", "art", &[]),
-        &["Defs", "Patches"],
-    );
-    let patches = mods.join("art/Patches/a.xml");
-    let one = r#"<Patch><Operation Class="PatchOperationRemove"><xpath>Defs/ThingDef[defName="Wall"]</xpath></Operation></Patch>"#;
-    let two = one.replace(
-        "</Patch>",
-        r#"<Operation Class="PatchOperationRemove"><xpath>Defs/ThingDef[defName="Door"]</xpath></Operation></Patch>"#,
-    );
-    let one = format!("{one:<width$}", width = two.len());
-    fs::write(&patches, &one).unwrap();
-    let written = fs::metadata(&patches).unwrap().modified().unwrap();
-    let file = dir.path().join("mod-code.json");
-    let patched = |game: &Game| {
-        let kept = CodeKept::read(&file);
-        let mut found = scan(&[ModRoot {
-            path: mods.clone(),
-            source: Source::Local,
-        }]);
-        read_code(&mut found, Some(game), "1.7", &kept);
-        if kept.is_changed() {
-            kept.write(&file).unwrap();
-        }
-        found[0].kinds.made.map(|made| made.patches)
-    };
-    let rewrite = |text: &str, at: std::time::SystemTime| {
-        fs::write(&patches, text).unwrap();
-        let file = fs::File::options().write(true).open(&patches).unwrap();
-        file.set_modified(at).unwrap();
-    };
-    assert_eq!(patched(&game), Some(1));
-    rewrite(&two, written);
-    assert_eq!(patched(&game), Some(1));
-    let mut b = Builder::new();
-    b.type_def("Verse", "Pawn", 0);
-    b.type_def("Verse", "Thing", 0);
-    fs::write(game_dir.join("Assembly-CSharp.dll"), b.finish()).unwrap();
-    let updated = Game::find(&game_dir).unwrap();
-    assert_eq!(patched(&updated), Some(2));
-    rewrite(&one, written);
-    assert_eq!(patched(&updated), Some(2));
-    rewrite(&one, written + std::time::Duration::from_secs(5));
-    assert_eq!(patched(&updated), Some(1));
 }
 
 #[test]
@@ -777,7 +723,7 @@ fn a_mods_own_version_and_the_newest_game_it_supports_are_told_apart() {
 
 #[test]
 fn loading_without_a_game_says_what_to_set() {
-    let nothing_found = load(&Paths::default(), &CodeKept::default()).unwrap_err();
+    let nothing_found = load(&Paths::default(), None).unwrap_err();
     assert_eq!(nothing_found.kind(), crate::base::error::Kind::Refused);
     assert!(nothing_found.to_string().contains("RIMSTACK_GAME"));
 }

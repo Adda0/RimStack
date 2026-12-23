@@ -2,7 +2,7 @@
 
 use super::{Loaded, SteamRecord};
 use rimstack_core::base::locks::Held;
-use rimstack_core::mods::library::{self, CodeKept};
+use rimstack_core::mods::library;
 use rimstack_core::rimworld::official::{self, Official};
 use rimstack_core::rimworld::{paths::Paths, startup::Measured};
 use rimstack_core::sources::previews;
@@ -11,46 +11,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
-/// Read the first time the mods are, and written off that thread once one was read anew.
-pub struct CodeRecord {
-    file: PathBuf,
-    kept: OnceLock<CodeKept>,
-    writes: crate::jobs::Single<()>,
-}
-
-impl CodeRecord {
-    pub fn in_folder(data_dir: &Path) -> Arc<Self> {
-        Arc::new(Self {
-            file: data_dir.join("mod-code.json"),
-            kept: OnceLock::new(),
-            writes: crate::jobs::Single::default(),
-        })
-    }
-
-    fn kept(&self) -> &CodeKept {
-        self.kept.get_or_init(|| CodeKept::read(&self.file))
-    }
-
-    fn keep(self: &Arc<Self>) {
-        if !self.kept().is_changed() {
-            return;
-        }
-        let me = self.clone();
-        self.writes.ask("the mods' code written", (), move |()| {
-            if me.file.parent().is_some_and(Path::is_dir)
-                && let Err(problem) = me.kept().write(&me.file)
-            {
-                rimstack_core::problem!("{problem}");
-            }
-        });
-    }
-}
-
 pub struct Install {
     paths: Arc<Paths>,
-    code: Arc<CodeRecord>,
     /// Steam's pictures of the Workshop mods with none of their own (`previews::lend`).
     workshop_pictures: PathBuf,
+    /// What the scan read, kept for the next one.
+    kept: PathBuf,
     library: OnceLock<Arc<Loaded>>,
     steam_record: OnceLock<Arc<SteamRecord>>,
     startup: OnceLock<Arc<Measured>>,
@@ -69,11 +35,11 @@ fn once<'a, T>(cell: &'a OnceLock<T>, what: &str, read: impl FnOnce() -> T) -> &
 }
 
 impl Install {
-    pub fn of(paths: Arc<Paths>, workshop_pictures: PathBuf, code: Arc<CodeRecord>) -> Self {
+    pub fn of(paths: Arc<Paths>, workshop_pictures: PathBuf, kept: PathBuf) -> Self {
         Self {
             paths,
-            code,
             workshop_pictures,
+            kept,
             library: OnceLock::new(),
             steam_record: OnceLock::new(),
             startup: OnceLock::new(),
@@ -100,11 +66,11 @@ impl Install {
     pub fn library(&self) -> Arc<Loaded> {
         let load = || {
             let started = Instant::now();
-            let loaded = library::load(&self.paths, self.code.kept()).map(|mut library| {
+            let loaded = library::load(&self.paths, Some(&self.kept))
+                .map(|mut library| {
                 previews::lend(&mut library, &self.workshop_pictures);
                 (library, started.elapsed())
             });
-            self.code.keep();
             if let Ok((_, took)) = &loaded {
                 rimstack_core::note!("scan_ms={}", took.as_millis());
             }

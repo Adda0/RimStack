@@ -161,7 +161,6 @@ pub struct App {
     activated_writes: crate::jobs::Single<rimstack_core::kept::activated::Since>,
     /// What `activated.json` was last made to hold, read in its place while it is written.
     activated_kept: Mutex<Option<rimstack_core::kept::activated::Since>>,
-    code: Arc<install::CodeRecord>,
     install: Reread<install::Install>,
     /// Numbers readings of the install as they start; the newest stored one's is kept, so a
     /// reading begun earlier and done later never replaces it.
@@ -271,7 +270,6 @@ impl App {
             activated_kept: Mutex::default(),
             home,
             settings_dir,
-            code: install::CodeRecord::in_folder(&data_root.join("RimStack")),
             data_dir: data_root.join("RimStack"),
             given,
             system_languages: Vec::new(),
@@ -406,6 +404,11 @@ impl App {
         self.data_dir.join("launches.json")
     }
 
+    /// What the last scan read from each mod's About.xml and dlls.
+    pub fn mods_read_file(&self) -> PathBuf {
+        self.data_dir.join("mods-read.json")
+    }
+
     pub fn kept_logs_dir(&self) -> PathBuf {
         self.data_dir.join("logs")
     }
@@ -514,11 +517,11 @@ impl App {
 
     fn install(&self) -> Arc<install::Install> {
         self.install
-            .get(|| self.install_at(Arc::new(self.find_paths())))
+            .get(|| self.install_at(Arc::new(self.find_paths()), self.mods_read_file()))
     }
 
     fn install_at(&self, paths: Arc<paths::Paths>) -> install::Install {
-        install::Install::of(paths, self.workshop_pictures_dir(), self.code.clone())
+        install::Install::of(paths, self.workshop_pictures_dir(), self.mods_read_file())
     }
 
     pub fn paths(&self) -> Arc<paths::Paths> {
@@ -612,7 +615,7 @@ impl App {
     pub fn rescan(&self) {
         loop {
             let mine = self.install_started.fetch_add(1, Ordering::SeqCst) + 1;
-            let fresh = self.install_at(self.paths()).read_all();
+            let fresh = self.install_at(self.paths(), self.mods_read_file()).read_all();
             match self.keep_reading(mine, fresh) {
                 Kept::Yes => break,
                 Kept::Older => return,
@@ -650,7 +653,8 @@ impl App {
     /// Everything is in place before anyone is told.
     pub fn reread_folders(&self) {
         let mine = self.install_started.fetch_add(1, Ordering::SeqCst) + 1;
-        let fresh = self.install_at(Arc::new(self.find_paths())).read_all();
+        let fresh =
+            self.install_at(Arc::new(self.find_paths()), self.mods_read_file()).read_all();
         let on_disk = fresh.on_disk();
         let mut stored = self.install_stored.held();
         *stored = (*stored).max(mine);
