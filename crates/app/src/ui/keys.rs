@@ -104,8 +104,22 @@ fn groups() -> Vec<(Sentence, Vec<(Sentence, Sentence)>)> {
                     say!("Alt + Up, Alt + Down"),
                     say!("Move up or down one place"),
                 ),
-                (say!("Ctrl + click"), say!("Select or deselect a mod")),
-                (say!("Shift + click"), say!("Select a range")),
+                (
+                    say!("Shift + click, Shift + Up, Shift + Down"),
+                    say!("Select a range"),
+                ),
+                (
+                    say!("Ctrl + Up, Ctrl + Down"),
+                    say!("Go on without selecting"),
+                ),
+                (
+                    say!("Ctrl + click, Ctrl + Space"),
+                    say!("Select or deselect a mod"),
+                ),
+                (
+                    say!("Shift, Ctrl"),
+                    say!("The same with Home, End, Page Up and Page Down"),
+                ),
                 (say!("Ctrl + A"), say!("Select all visible mods")),
                 (say!("Ctrl + I"), say!("Invert selection")),
                 (Sentence::Plain("T".into()), say!("Edit tags")),
