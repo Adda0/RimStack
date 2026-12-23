@@ -153,6 +153,17 @@ fn grouped_once(own: &[Own], bottom_group: usize, rules: &[Rule]) -> Sorted {
     }
 }
 
+/// `order` with each pinned mod back at its own place, the others in their order around them.
+pub fn keep_pinned(order: &[usize], pinned: &[bool]) -> Vec<usize> {
+    let mut others = order.iter().copied().filter(|&m| !pinned[m]);
+    (0..order.len())
+        .map(|at| match pinned[at] {
+            true => at,
+            false => others.next().expect("as many places as mods left"),
+        })
+        .collect()
+}
+
 /// Returns a place from 0 (first) to `count` (last).
 pub fn place(
     preferred: usize,

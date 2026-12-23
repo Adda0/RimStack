@@ -131,6 +131,8 @@ pub struct Mod {
     /// The mod that keeps it out of `filed`: one that loads after it where `category` is an
     /// earlier one, before it where a later one.
     pub held_by: String,
+    /// Sort leaves it where it is.
+    pub pinned: bool,
     /// Its folders hold only translations, of a keyed strings Languages folder.
     pub translation: bool,
     /// Folded package ids of the official DLCs it lists as dependencies.

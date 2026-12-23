@@ -128,6 +128,7 @@ pub struct Details {
     pub version_ok: bool,
     /// The commit its Git checkout is kept at; empty where it follows its updates.
     pub frozen: String,
+    pub pinned: bool,
     pub problems_ignored: usize,
     pub made_for: Option<String>,
     pub replaced_by: Option<String>,
@@ -281,6 +282,7 @@ impl LoadOrder {
             colour: note.colour.clone(),
             version_ok: note.version_ok,
             frozen: note.frozen.clone(),
+            pinned: note.pinned,
             problems_ignored: note.ignored.len(),
             replaced_by: replaced.map(|new| new.name.clone()),
             replaced_by_id: replaced.map(|new| new.workshop_id.clone()),
