@@ -99,7 +99,13 @@ impl Mods {
         count
     }
 
-    fn take_ids(&mut self, from: Side, ids: &[ModId], to: Option<usize>, cx: &mut Context<Self>) {
+    pub(super) fn take_ids(
+        &mut self,
+        from: Side,
+        ids: &[ModId],
+        to: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
         let kept_out = match from {
             Side::Inactive => self.say_kept_out(ids, cx),
             Side::Active => 0,
