@@ -18,6 +18,25 @@ const GLIDE: Duration = Duration::from_millis(200);
 /// How long a bar hidden while idle stays in view after the list last moved.
 const SHOWN_AFTER_MOVING: Duration = Duration::from_millis(1200);
 
+#[cfg(test)]
+thread_local! {
+    static TEST_NOW: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+fn now() -> Instant {
+    #[cfg(test)]
+    if let Some(now) = TEST_NOW.with(std::cell::Cell::get) {
+        return now;
+    }
+    Instant::now()
+}
+
+/// Keeps simulated frames from spending real time on a wheel's glide.
+#[cfg(test)]
+pub fn freeze_clock() {
+    TEST_NOW.with(|now| now.set(Some(Instant::now())));
+}
+
 #[derive(Default)]
 pub struct Scroll {
     top: Pixels,
@@ -64,7 +83,7 @@ impl Scroll {
     pub fn set_top(&mut self, top: Pixels) {
         let top = top.clamp(px(0.), self.most());
         if top != self.top {
-            self.moved = Some(Instant::now());
+            self.moved = Some(now());
         }
         self.top = top;
         self.goal = self.top;
@@ -76,7 +95,7 @@ impl Scroll {
         self.started.is_some()
             || self
                 .moved
-                .is_some_and(|at| at.elapsed() < SHOWN_AFTER_MOVING)
+                .is_some_and(|at| now().saturating_duration_since(at) < SHOWN_AFTER_MOVING)
     }
 
     pub fn set_reduce_motion(&mut self, reduce: bool) {
@@ -94,7 +113,7 @@ impl Scroll {
                 };
                 self.goal = (from - line * lines.y).clamp(px(0.), self.most());
                 self.from = self.top;
-                self.started = Some(Instant::now());
+                self.started = Some(now());
                 if self.reduce_motion {
                     self.set_top(self.goal);
                 }
@@ -107,14 +126,21 @@ impl Scroll {
         let Some(started) = self.started else {
             return false;
         };
-        let part = (started.elapsed().as_secs_f32() / GLIDE.as_secs_f32()).min(1.);
+        let part =
+            (now().saturating_duration_since(started).as_secs_f32() / GLIDE.as_secs_f32()).min(1.);
         let eased = 1. - (1. - part).powi(3);
         self.top = self.from + (self.goal - self.from) * eased;
         if part >= 1. {
             self.started = None;
-            self.moved = Some(Instant::now());
+            self.moved = Some(now());
         }
         part < 1.
+    }
+
+    #[cfg(test)]
+    pub fn finish_glide(&mut self) {
+        TEST_NOW.with(|now| now.set(now.get().map(|now| now + GLIDE)));
+        self.advance();
     }
 
     pub(crate) fn fit(&mut self, total: Pixels, shown: Pixels) {

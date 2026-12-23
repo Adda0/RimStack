@@ -264,6 +264,7 @@ fn a_wheel_notch_glides_three_lines_down(cx: &mut gpui::TestAppContext) {
         delta: ScrollDelta::Lines(point(0., -3.)),
         ..ScrollEvent::default()
     };
+    crate::ui::rows::freeze_clock();
     cx.simulate_event(notch);
     let list = mods.read_with(cx, |mods, _| mods.list(Side::Active).clone());
     let scrolled = list.read_with(cx, |list, _| list.scroll().clone());
@@ -271,9 +272,7 @@ fn a_wheel_notch_glides_three_lines_down(cx: &mut gpui::TestAppContext) {
         scrolled.borrow().top() < gpui::px(1.),
         "a notch lands over time, not at once"
     );
-    std::thread::sleep(std::time::Duration::from_millis(250));
-    list.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    scrolled.borrow_mut().finish_glide();
     let line = cx.update(|_, cx| cx.global::<crate::ui::theme::Theme>().sized(40.));
     assert_eq!(scrolled.borrow().top(), line * 3.);
 }
