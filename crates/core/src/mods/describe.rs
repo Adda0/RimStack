@@ -457,6 +457,7 @@ pub fn troubles(
                     say!("Requires {}. {} is active instead.", name, other),
                     say!("Uses {}", other),
                     Fix::None,
+                    TroubleKind::NeededOff,
                 )
             }
             Problem::Requires {
