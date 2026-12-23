@@ -241,6 +241,12 @@ impl Shell {
                     .mods
                     .update(cx, |mods, cx| mods.ask_bin_of(id, window, cx));
             }
+            Go::ActivateMods(ids) => {
+                let ids = ids.clone();
+                self.sections
+                    .mods
+                    .update(cx, |mods, cx| mods.activate_ids(&ids, cx));
+            }
             Go::Distrust(id) => {
                 let id = *id;
                 self.sections

@@ -15,6 +15,8 @@ pub enum Go {
     TakeList(Vec<String>),
     /// Workshop ids: the installed ones are activated now, the others once they are installed.
     Activate(Vec<String>),
+    /// These mods join the load order at its end, as one change; nothing already in it moves.
+    ActivateMods(Vec<ModId>),
     SetActive(ModId, bool),
     StartHints,
     Distrust(ModId),
