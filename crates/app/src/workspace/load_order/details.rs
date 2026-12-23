@@ -409,6 +409,11 @@ impl LoadOrder {
             said.wins_over = clashes.wins;
             said.conflict_marks = clashes.marks;
             said.placement = near.bottom.then(|| say!("Community rules place this mod near the end. Only mods that must load after it follow."));
+        } else if let Some((_, listed)) = listed
+            && let Some(lack) = describe::lacking(library, listed)
+            && !note.ignored.contains(&lack.key)
+        {
+            said.problems = vec![ProblemSaid::of(listed, &lack)];
         }
         said
     }

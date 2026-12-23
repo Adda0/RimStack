@@ -183,6 +183,14 @@ pub fn unfit(
     );
     found.iter().map(Option::is_some).collect()
 }
+/// The problem keys ignored for each mod, by folded package id.
+pub fn ignored(app: &App) -> HashMap<String, HashSet<String>> {
+    let notes = app.notes().reading();
+    let ignored = notes
+        .ignored()
+        .map(|(id, keys)| (id.to_string(), keys.iter().cloned().collect()));
+    ignored.collect()
+}
 
 pub fn troubles(
     app: &App,
@@ -190,13 +198,7 @@ pub fn troubles(
     mods: &[Mod],
     trust: &Trust,
 ) -> (Vec<Vec<Trouble>>, Vec<bool>) {
-    let ignored: HashMap<String, HashSet<String>> = {
-        let notes = app.notes().reading();
-        let ignored = notes
-            .ignored()
-            .map(|(id, keys)| (id.to_string(), keys.iter().cloned().collect()));
-        ignored.collect()
-    };
+    let ignored = ignored(app);
     let workshop = app.workshop_names();
     let replacements = app.replacements();
     let replaced = replacements

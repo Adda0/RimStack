@@ -75,6 +75,9 @@ const TERMS: &[(&str, About)] = &[
         say!("has a newer replacement on the Workshop")
     }),
     ("is:unused", |_| say!("a library no active mod needs")),
+    ("is:incomplete", |_| {
+        say!("missing a property, like a named Workshop item")
+    }),
     ("size:>", |_| say!("bigger than this many megabytes")),
     ("size:<", |_| say!("smaller than this many megabytes")),
     ("in:search", |_| say!("matched the last file search")),

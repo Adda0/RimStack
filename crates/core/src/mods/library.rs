@@ -41,6 +41,8 @@ pub struct Installed {
     pub code: Code,
     pub preview: Option<PathBuf>,
     pub git: bool,
+    /// It names the Workshop item it is a copy of: a Workshop folder, or `PublishedFileId.txt`.
+    pub published: bool,
     /// When its folder was made, in seconds since 1970: where the system records it.
     pub created: Option<u64>,
     /// A Workshop folder without an About.xml, as Steam can leave one it unsubscribed from.
@@ -192,24 +194,29 @@ fn read_mod(path: PathBuf, source: Source) -> Installed {
             .map_err(|e| Error::file(&file, e))
             .and_then(|bytes| about::parse(&bytes)),
     };
+    let published = match source {
+        Source::Official | Source::Workshop => true,
+        Source::Local => about::published_file_id(&path).is_some(),
+    };
     let (kinds, assemblies) = kinds(&path);
     Installed {
-        folder: path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned(),
-        kinds,
-        assemblies,
-        code: Code::default(),
-        preview,
-        git: is_checkout(&path),
-        created: created(&path),
-        leftover,
-        about,
-        source,
-        path,
-    }
+    folder: path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned(),
+    kinds,
+    assemblies,
+    code: Code::default(),
+    preview,
+    git: is_checkout(&path),
+    published,
+    created: created(&path),
+    leftover,
+    about,
+    source,
+    path,
+}
 }
 
 /// Sorted by source, then folder name.

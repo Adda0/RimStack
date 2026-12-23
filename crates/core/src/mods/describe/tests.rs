@@ -45,6 +45,7 @@ fn two_mods() -> (tempfile::TempDir, Library) {
     for (folder, about) in abouts {
         fs::create_dir_all(root.join(folder).join("About")).unwrap();
         fs::write(root.join(folder).join("About/About.xml"), about).unwrap();
+        fs::write(root.join(folder).join("About/PublishedFileId.txt"), "1000").unwrap();
     }
     let roots = [ModRoot {
         path: root,
@@ -116,6 +117,7 @@ fn a_mod_loaded_against_its_own_rules_is_warned_with_sort_as_the_fix() {
     for (folder, about) in abouts {
         fs::create_dir_all(root.join(folder).join("About")).unwrap();
         fs::write(root.join(folder).join("About/About.xml"), about).unwrap();
+        fs::write(root.join(folder).join("About/PublishedFileId.txt"), "1000").unwrap();
     }
     let roots = [ModRoot {
         path: root,
@@ -208,6 +210,10 @@ fn the_game_s_own_parts_are_not_warned_about_for_the_version_they_list() {
         fs::create_dir_all(root.join("Royalty/About")).unwrap();
         let own = about.replace("ludeon.rimworld.royalty", &format!("a.{folder}"));
         fs::write(root.join("Royalty/About/About.xml"), own).unwrap();
+        if source == Source::Local {
+            // A copy put in Mods keeps its PublishedFileId.txt, like a redownload.
+            fs::write(root.join("Royalty/About/PublishedFileId.txt"), "2941000\n").unwrap();
+        }
         roots.push(ModRoot { path: root, source });
     }
     let active = ["a.Data".to_string(), "a.Mods".to_string()];
@@ -311,6 +317,49 @@ fn a_trusted_mod_gets_no_version_warning_and_keeps_its_other_problems() {
         "Requires Gone Library (not installed)"
     );
     assert_eq!(found[0][0].fix, Fix::Subscribe("42".to_string()));
+}
+
+#[test]
+fn a_local_copy_naming_no_workshop_item_is_flagged_until_ignored() {
+    let (tmp, library) = two_mods();
+    let nobody: HashMap<String, HashSet<String>> = HashMap::new();
+    // Both local mods name a Workshop item: nothing is missing.
+    assert!(library.inactive.iter().all(|m| {
+        let installed = library.get(m.installed.expect("installed"));
+        !incomplete(installed, &m.id, &nobody)
+    }));
+
+    std::fs::remove_file(tmp.path().join("Mods/old/About/PublishedFileId.txt")).unwrap();
+    std::fs::remove_file(tmp.path().join("Mods/fine/About/About.xml")).unwrap();
+    let root = tmp.path().join("Mods");
+    let roots = [ModRoot {
+        path: root,
+        source: Source::Local,
+    }];
+    let active = ["a.old".to_string()];
+    let library = build(scan(&roots), &active, "1.6");
+
+    let lack = lacking(&library, &library.active[0]).unwrap();
+    assert_eq!(lack.short.to_string(), "No Workshop id");
+    assert!(!lack.error && lack.key == "no-workshop-id");
+    assert!(lack.words.to_string().contains("PublishedFileId.txt"));
+    // A copy that names no item is incomplete until its warning is ignored.
+    let old = library.active[0].installed.unwrap();
+    assert!(incomplete(library.get(old), "a.old", &nobody));
+    let ignored: HashMap<String, HashSet<String>> = HashMap::from([(
+        "a.old".to_string(),
+        HashSet::from(["no-workshop-id".to_string()]),
+    )]);
+    assert!(!incomplete(library.get(old), "a.old", &ignored));
+    // A mod whose About.xml does not read has no id to ignore anything by.
+    let unreadable = library
+        .inactive
+        .iter()
+        .find(|m| m.installed.is_some() && m.id.is_empty())
+        .unwrap();
+    let unreadable_id = unreadable.installed.unwrap();
+    assert!(incomplete(library.get(unreadable_id), "", &ignored));
+    assert!(lacking(&library, unreadable).is_none());
 }
 
 #[test]
@@ -577,6 +626,7 @@ fn a_dlc_not_installed_is_said_as_such_with_no_fix_and_one_inactive_can_be_activ
         let at = tmp.path().join(root).join(folder).join("About");
         fs::create_dir_all(&at).unwrap();
         fs::write(at.join("About.xml"), about).unwrap();
+        fs::write(at.join("PublishedFileId.txt"), "2941000\n").unwrap();
     };
     add(
         "Data",

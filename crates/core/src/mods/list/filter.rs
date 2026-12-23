@@ -113,6 +113,7 @@ impl Filter {
             }
             Some(("in", "search")) => self.flags |= flag::IN_SEARCH,
             Some(("is", "unused")) => self.flags |= flag::UNUSED,
+            Some(("is", "incomplete")) => self.flags |= flag::INCOMPLETE,
             _ => self.words.push(term.to_string()),
         }
     }

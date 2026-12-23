@@ -266,6 +266,46 @@ fn namesakes<'a>(library: &'a Library, mods: &[Mod]) -> Vec<(usize, &'a Installe
     places.filter_map(|(at, m)| Some((at, other(m)?))).collect()
 }
 
+/// From a mod whose About.xml was read, a property RimSort looks for that it does not have:
+/// a copy of a Workshop item names the item in `About/PublishedFileId.txt`; a local one without
+/// it can never be checked for updates. Ignorable by the mod's package id and `Trouble::key`.
+pub fn lacking(library: &Library, m: &Mod) -> Option<Trouble> {
+    let installed = library.get(m.installed?)?;
+    if installed.source != Source::Local || installed.published || installed.about.is_err() {
+        return None;
+    }
+    Some(Trouble {
+        error: false,
+        words: say!(
+            "Names no Workshop item: it has no About/PublishedFileId.txt, so a check cannot tell its updates."
+        ),
+        short: say!("No Workshop id"),
+        fix: Fix::None,
+        key: "no-workshop-id".to_string(),
+    })
+}
+
+/// What `is:incomplete` marks: a mod missing a property RimSort looks for — an About.xml that
+/// does not read (no package id it can be known by), or a local copy that names no Workshop
+/// item, unless that warning is ignored for it by folded package id.
+pub fn incomplete(
+    installed: Option<&Installed>,
+    folded_id: &str,
+    ignored: &HashMap<String, HashSet<String>>,
+) -> bool {
+    let Some(m) = installed else {
+        return false;
+    };
+    if m.about.is_err() {
+        return true;
+    }
+    let lacks_item = m.source == Source::Local && !m.published;
+    lacks_item
+        && !ignored
+            .get(folded_id)
+            .is_some_and(|keys| keys.contains("no-workshop-id"))
+}
+
 pub fn troubles(
     library: &Library,
     mods: &[Mod],
@@ -433,6 +473,9 @@ pub fn troubles(
                 fix: missing(&m.id).1,
                 key: "missing".to_string(),
             });
+        }
+        if let Some(lack) = lacking(library, m) {
+            own.push(lack);
         }
     }
     all
