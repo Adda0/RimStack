@@ -964,7 +964,7 @@ impl App {
         }
         let aside = self.settings_aside_dir();
         self.finish_aside(
-            rimstack_core::sources::maintenance::set_aside(&config, &aside, &files),
+            rimstack_core::base::aside::set_aside(&config, &aside, &files),
             &aside,
         )
     }
@@ -1016,7 +1016,7 @@ impl App {
         }
         let aside = self.settings_aside_dir();
         self.finish_aside(
-            rimstack_core::sources::maintenance::set_aside(&config, &aside, &files),
+            rimstack_core::base::aside::set_aside(&config, &aside, &files),
             &aside,
         )
     }
