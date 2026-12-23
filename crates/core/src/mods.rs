@@ -34,3 +34,4 @@ pub mod textures;
 pub mod tree;
 pub mod userrules;
 pub mod versions;
+pub mod xmlcheck;
