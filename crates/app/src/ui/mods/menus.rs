@@ -48,6 +48,7 @@ impl Mods {
         }
         let app = crate::ui::app(cx);
         let searches = !self.demo && !self.hunting;
+        let copied = self.copied_tags.clone();
         let entries = self.list.update(cx, |list, _| {
             let clicked = Clicked {
                 active: side == Side::Active,
@@ -56,7 +57,7 @@ impl Mods {
                 selected: &list.selection,
                 searches,
             };
-            list.order.row_menu(&app, &clicked)
+            list.order.row_menu(&app, &clicked, &copied)
         });
         self.open_entries(entries, at, window, cx);
     }
@@ -261,6 +262,8 @@ impl Mods {
             Action::ToggleSub { active, row } => self.toggle_sub(Side::of(*active), *row, cx),
             Action::RemoveSub { active, row } => self.remove_sub(Side::of(*active), *row, cx),
             Action::DeleteSub { tag } => self.ask_delete_group(tag, window, cx),
+            Action::CopyTags { tags } => self.copy_tags(tags.clone(), cx),
+            Action::PasteTags { ids, add } => self.paste_tags(ids.clone(), *add, cx),
         }
     }
 
@@ -344,8 +347,9 @@ impl Mods {
     ) {
         let at = menu::shown_at(cx);
         let app = crate::ui::app(cx);
+        let copied = self.copied_tags.clone();
         let entries = self.list.update(cx, |list, _| {
-            list.order.group_menu_for(&app, &ids, &tagged)
+            list.order.group_menu_for(&app, &ids, &tagged, &copied)
         });
         let Some(at) = at else { return };
         self.open_entries(entries, at, window, cx);

@@ -28,6 +28,16 @@ fn shown(entries: &[Entry]) -> Vec<String> {
 }
 
 fn menu(order: &mut LoadOrder, app: &App, key: &str, selected: &[&str]) -> Vec<Entry> {
+    menu_with(order, app, key, selected, "")
+}
+
+fn menu_with(
+    order: &mut LoadOrder,
+    app: &App,
+    key: &str,
+    selected: &[&str],
+    copied: &str,
+) -> Vec<Entry> {
     let (side, index, id) = id_of(order, key);
     let chosen: Vec<ModId> = selected.iter().map(|k| id_of(order, k).2).collect();
     let at = Clicked {
@@ -37,7 +47,7 @@ fn menu(order: &mut LoadOrder, app: &App, key: &str, selected: &[&str]) -> Vec<E
         selected: &chosen,
         searches: true,
     };
-    order.row_menu(app, &at)
+    order.row_menu(app, &at, copied)
 }
 
 #[test]
@@ -71,6 +81,30 @@ fn a_local_mod_offers_its_folder_a_tag_and_the_bin() {
             active: false,
             index: 0
         })
+    ));
+}
+
+#[test]
+fn copy_tags_takes_the_mods_tags_and_paste_and_add_come_alive_once_some_are_copied() {
+    let (_tmp, app) = installed();
+    let mut order = LoadOrder::read(&app, true, None);
+    let id = id_of(&order, "ann.roads").2;
+    let _ = app.add_tags(&[id], "Maps, trade");
+    let entries = order.group_menu(&app, id, "");
+    let copy = find(&entries, "Copy tags");
+    assert!(!copy.off);
+    assert!(matches!(
+        &copy.action,
+        Some(Action::CopyTags { tags }) if tags == "Maps, trade"
+    ));
+    assert!(find(&entries, "Paste tags").off);
+    assert!(find(&entries, "Add copied tags").off);
+    let entries = order.group_menu(&app, id, "Maps, trade");
+    let paste = find(&entries, "Paste tags");
+    assert!(!paste.off);
+    assert!(matches!(
+        &paste.action,
+        Some(Action::PasteTags { ids, add: false }) if ids == &[id]
     ));
 }
 
@@ -332,7 +366,7 @@ fn group_menu(order: &mut LoadOrder, app: &App, row: &[Entry]) -> Vec<Entry> {
     let Some(Action::GroupMenu { ids, tagged }) = &find(row, "Group under a tag").action else {
         panic!("opens the groups");
     };
-    order.group_menu_for(app, ids, tagged)
+    order.group_menu_for(app, ids, tagged, "")
 }
 
 #[test]
@@ -373,11 +407,14 @@ fn the_row_menu_holds_the_groups_in_one_entry() {
         "New tag…".to_string(),
         "Remove the tag Stone".to_string(),
         "Delete the group Stone…".to_string(),
+        "Copy tags".to_string(),
+        "Paste tags".to_string(),
+        "Add copied tags".to_string(),
     ]);
     assert_eq!(shown(&group_menu(&mut order, &app, &entries)), wanted);
-    assert_eq!(shown(&order.group_menu(&app, roads)), wanted);
+    assert_eq!(shown(&order.group_menu(&app, roads, "")), wanted);
     let picks = order
-        .group_menu(&app, roads)
+        .group_menu(&app, roads, "")
         .into_iter()
         .filter(|e| e.pick)
         .map(|e| e.text.unwrap().to_string())

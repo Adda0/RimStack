@@ -72,6 +72,13 @@ pub enum Action {
         mod_id: ModId,
         ids: Vec<ModId>,
     },
+    CopyTags {
+        tags: String,
+    },
+    PasteTags {
+        ids: Vec<ModId>,
+        add: bool,
+    },
 }
 
 /// A mod to move to the bin, with what the question names.
@@ -223,6 +230,7 @@ struct Subject {
     group_choices: Option<Vec<String>>,
     sub: String,
     colour: String,
+    tags: String,
     version_ok: bool,
     offer_trust: bool,
     can_bin: bool,
@@ -260,6 +268,7 @@ impl Subject {
             group_choices: Some(about.group_choices),
             sub: about.sub,
             colour: about.colour,
+            tags: about.tags,
             version_ok: about.version_ok,
             offer_trust: about.offer_trust,
             can_bin: about.can_bin,
@@ -285,6 +294,7 @@ impl Subject {
             group_choices: None,
             sub: String::new(),
             colour: String::new(),
+            tags: String::new(),
             version_ok: false,
             offer_trust: false,
             can_bin: false,
@@ -306,7 +316,7 @@ impl LoadOrder {
         chosen.iter().filter(warned).copied().collect()
     }
 
-    pub fn row_menu(&mut self, app: &App, at: &Clicked) -> Vec<Entry> {
+    pub fn row_menu(&mut self, app: &App, at: &Clicked, _copied: &str) -> Vec<Entry> {
         let side = Side::of(at.active);
         let subject = match self.not_installed(app, side, at.index) {
             Some(gone) => Subject::gone(gone),
@@ -366,6 +376,19 @@ impl LoadOrder {
         };
         groups.push(Self::filing(at, &subject, many, &tagged));
         groups.push(Self::colouring(at, &subject));
+        let bin = if many {
+            self.binnable(app, at.selected)
+        } else {
+            match (subject.can_bin, at.id) {
+                (true, Some(mod_id)) => vec![Binning {
+                    mod_id,
+                    name: subject.name.clone(),
+                    path: subject.path.clone(),
+                }],
+                _ => Vec::new(),
+            }
+        };
+        groups.push(Self::last(at, &subject, many, &warned, bin));
         separated(groups)
     }
 
@@ -679,11 +702,17 @@ impl LoadOrder {
     /// The groups beside the mod, a new one, out of its group, and its group deleted for
     /// every mod in it: opened by the row menu's one filing entry and the About tab's
     /// Change button alike.
-    pub fn group_menu(&mut self, app: &App, id: ModId) -> Vec<Entry> {
-        self.group_menu_for(app, &[id], &[])
+    pub fn group_menu(&mut self, app: &App, id: ModId, copied: &str) -> Vec<Entry> {
+        self.group_menu_for(app, &[id], &[], copied)
     }
 
-    pub fn group_menu_for(&mut self, app: &App, ids: &[ModId], tagged: &[ModId]) -> Vec<Entry> {
+    pub fn group_menu_for(
+        &mut self,
+        app: &App,
+        ids: &[ModId],
+        tagged: &[ModId],
+        copied: &str,
+    ) -> Vec<Entry> {
         let Some(id) = ids.first().copied() else {
             return Vec::new();
         };
@@ -695,11 +724,17 @@ impl LoadOrder {
             selected: ids,
             searches: false,
         };
-        Self::group_entries(&at, &subject, ids.len() > 1, tagged)
+        Self::group_entries(&at, &subject, ids.len() > 1, tagged, copied)
     }
 
     /// For several mods, `tagged` are those under the clicked mod's own tag.
-    fn group_entries(at: &Clicked, subject: &Subject, many: bool, tagged: &[ModId]) -> Vec<Entry> {
+    fn group_entries(
+        at: &Clicked,
+        subject: &Subject,
+        many: bool,
+        tagged: &[ModId],
+        copied: &str,
+    ) -> Vec<Entry> {
         let (Some(id), Some(choices)) = (at.id, &subject.group_choices) else {
             return Vec::new();
         };
@@ -738,7 +773,48 @@ impl LoadOrder {
                 .danger(),
             );
         }
+        group.extend(Self::tagging(at, subject, many, copied));
         group
+    }
+
+    /// Copies the mod's tags, and pastes or adds the copied ones onto the chosen mods.
+    fn tagging(at: &Clicked, subject: &Subject, many: bool, copied: &str) -> Vec<Entry> {
+        let (Some(id), true) = (at.id, subject.group_choices.is_some()) else {
+            return Vec::new();
+        };
+        let ids = if many { at.selected.to_vec() } else { vec![id] };
+        // Pasting replaces the tags, the first copied one the group; adding keeps those a mod has.
+        let count = ids.len();
+        let (paste_said, adding_said) = match count > 1 {
+            true => (
+                say_n!(count, "Paste tags onto {} mod", "Paste tags onto {} mods"),
+                say_n!(
+                    count,
+                    "Add copied tags to {} mod",
+                    "Add copied tags to {} mods"
+                ),
+            ),
+            false => (say!("Paste tags"), say!("Add copied tags")),
+        };
+        let pasting = |text: Sentence, icon: &'static str, add: bool| {
+            let action = Action::PasteTags {
+                ids: ids.clone(),
+                add,
+            };
+            Entry::item(text, icon, action).off(copied.is_empty())
+        };
+        vec![
+            Entry::item(
+                say!("Copy tags"),
+                "copy",
+                Action::CopyTags {
+                    tags: subject.tags.clone(),
+                },
+            )
+            .off(subject.tags.is_empty()),
+            pasting(paste_said, "tag", false),
+            pasting(adding_said, "plus", true),
+        ]
     }
 
     /// Paints the chosen mods' rows, as RimSort and RimPy users do to spot mods at a glance:
