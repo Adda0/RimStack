@@ -90,6 +90,8 @@ pub struct ConflictsView {
     difference: two::Read,
     differing: crate::jobs::Lane,
     focus: gpui::FocusHandle,
+    /// The line of the Slider view, reached by Tab.
+    divider: gpui::FocusHandle,
     full: bool,
     /// The side of a set full screen shows alone, opened from its tile.
     full_member: Option<usize>,
@@ -158,6 +160,7 @@ impl ConflictsView {
             difference: None,
             differing: crate::jobs::Lane::default(),
             focus: cx.focus_handle(),
+            divider: cx.focus_handle().tab_stop(true),
             full: false,
             full_member: None,
             full_side_by_side: false,

@@ -161,6 +161,10 @@ fn groups() -> Vec<(Sentence, Vec<(Sentence, Sentence)>)> {
             vec![
                 (say!("Up, Down"), say!("Previous or next texture")),
                 (say!("Left, Right"), say!("Previous or next version")),
+                (
+                    say!("Left, Right, Home, End"),
+                    say!("Move the line of the Slider view, once Tab reaches it"),
+                ),
                 (say!("1 to 9"), say!("Use version and continue")),
                 (say!("Space"), say!("Keep current and continue")),
                 (say!("Shift + Space"), say!("Keep all current versions")),

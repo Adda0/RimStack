@@ -301,7 +301,7 @@ impl ConflictsView {
     pub(super) fn surface(
         &self,
         theme: &Theme,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let c = &theme.colours;
@@ -353,7 +353,7 @@ impl ConflictsView {
             .children(self.flag(theme, &list, entry, cx))
             .child(match self.look {
                 super::two::Look::Survey => self.board(theme, &list, entry, window, cx),
-                _ => self.two_board(theme, &list, entry, cx),
+                _ => self.two_board(theme, &list, entry, window, cx),
             })
             .child(self.action_bar(theme, &list, entry, cx))
             .into_any_element()

@@ -2,6 +2,7 @@
 //! other or as where their pixels differ.
 
 use super::ConflictsView;
+use crate::ui::focus;
 use crate::ui::theme::{self, Theme};
 use crate::ui::widgets::label;
 use crate::words::{count, put};
@@ -9,8 +10,8 @@ use crate::workspace::textures::Difference;
 use crate::workspace::textures::conflict_list::ConflictList;
 use gpui::{
     AnyElement, AppContext, Bounds, Context, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Pixels, StatefulInteractiveElement, Styled, StyledImage, canvas, div,
-    prelude::FluentBuilder, px, size,
+    ParentElement, Pixels, Role, StatefulInteractiveElement, Styled, StyledImage, Window, canvas,
+    div, prelude::FluentBuilder, px, size,
 };
 use rimstack_core::mods::versions::Source;
 use rimstack_core::say;
@@ -93,6 +94,7 @@ impl ConflictsView {
         theme: &Theme,
         list: &ConflictList,
         entry: usize,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let c = &theme.colours;
@@ -252,9 +254,11 @@ impl ConflictsView {
                                             .object_fit(ObjectFit::Fill),
                                     ),
                             )
-                            .child(
+                            .child(focus::reachable(
                                 div()
                                     .id("conflicts-wipe-handle")
+                                    .role(Role::Slider)
+                                    .aria_label(put(&say!("Slider")))
                                     .absolute()
                                     .top_0()
                                     .bottom_0()
@@ -272,8 +276,32 @@ impl ConflictsView {
                                     )
                                     .on_drag(Cutting, |_, _, _, cx| {
                                         cx.new(|_| crate::ui::divider::Ghost)
-                                    }),
-                            )
+                                    })
+                                    .on_key_down(cx.listener(
+                                        |view, event: &gpui::KeyDownEvent, _, cx| {
+                                            // The line takes the arrows once Tab reaches it,
+                                            // not the texture.
+                                            let next = match event.keystroke.key.as_str() {
+                                                "left" => view.cut - 0.05,
+                                                "right" => view.cut + 0.05,
+                                                "home" => 0.,
+                                                "end" => 1.,
+                                                _ => return,
+                                            };
+                                            cx.stop_propagation();
+                                            let next = next.clamp(0., 1.);
+                                            if (next - view.cut).abs() > 1e-6 {
+                                                view.cut = next;
+                                                cx.notify();
+                                            }
+                                        },
+                                    )),
+                                &self.divider,
+                                theme::CORNER,
+                                true,
+                                window,
+                                theme,
+                            ))
                             .on_drag_move::<Cutting>(cx.listener(
                                 |view, event: &gpui::DragMoveEvent<Cutting>, _, cx| {
                                     let bounds: Bounds<Pixels> = event.bounds;
