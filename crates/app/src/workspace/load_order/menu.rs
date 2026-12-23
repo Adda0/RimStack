@@ -38,6 +38,10 @@ pub enum Action {
     Bin { mods: Vec<Binning> },
     ToggleSub { active: bool, row: usize },
     RemoveSub { active: bool, row: usize },
+    /// Takes the tag off every mod grouped under it.
+    DeleteSub {
+        tag: String,
+    },
 }
 
 /// A mod to move to the bin, with what the question names.
@@ -532,6 +536,18 @@ impl LoadOrder {
             .collect()
     }
 
+    /// The row menu's filing entries, for the About tab's Change button.
+    pub fn group_menu(&mut self, app: &App, id: ModId) -> Vec<Entry> {
+        let subject = Subject::held(self.details(app, id));
+        let at = Clicked {
+            active: false,
+            index: 0,
+            id: Some(id),
+            selected: &[],
+        };
+        Self::filing(&at, &subject)
+    }
+
     /// For several mods, `tagged` are those under the clicked mod's own tag.
     fn filing(at: &Clicked, subject: &Subject, many: bool, tagged: &[ModId]) -> Vec<Entry> {
         let (Some(id), Some(choices)) = (at.id, &subject.group_choices) else {
@@ -566,6 +582,15 @@ impl LoadOrder {
                 "",
                 action,
             ));
+            let tag = subject.sub.clone();
+            group.push(
+                Entry::item(
+                    say!("Delete the group {}…", tag),
+                    "trash-2",
+                    Action::DeleteSub { tag },
+                )
+                .danger(),
+            );
         }
         group
     }
