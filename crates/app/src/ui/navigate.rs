@@ -28,6 +28,8 @@ pub enum Go {
         crate::workspace::textures::conflict_list::Mode,
         super::textures::conflicts::Narrow,
     ),
+    /// Each active mod with an installed replacement gives its place to it, as one change.
+    SwapReplacements,
     Browse(String),
     Subscribe(String),
     Redownload(ModId),
