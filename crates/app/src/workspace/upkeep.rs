@@ -10,6 +10,15 @@ use rimstack_core::{said, say, say_n};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
+#[derive(Debug, Default)]
+pub struct Cleanup {
+    pub unsubscribe: usize,
+    pub unsubscribe_bytes: u64,
+    /// Those the bin takes; the Workshop ones are Steam's.
+    pub bin: Vec<ModId>,
+    pub bin_bytes: u64,
+}
+
 impl App {
     fn installed_mod<T>(&self, id: ModId, with: impl FnOnce(&Installed) -> T) -> Result<T, Error> {
         let loaded = self.library();
@@ -103,7 +112,7 @@ impl App {
 
     /// The game's own mods and those in the load order being edited are refused, but for a
     /// local copy whose Workshop subscription then takes its place.
-    fn bin_target(&self, id: ModId) -> Result<PathBuf, Error> {
+    pub fn bin_target(&self, id: ModId) -> Result<PathBuf, Error> {
         let active = self.session().current().to_vec();
         let loaded = self.library();
         let (library, _) = loaded.as_ref().as_ref().map_err(Clone::clone)?;

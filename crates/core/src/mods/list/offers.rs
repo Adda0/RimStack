@@ -83,6 +83,9 @@ const TERMS: &[(&str, About)] = &[
         say!("has a newer replacement on the Workshop")
     }),
     ("is:unused", |_| say!("a library no active mod needs")),
+    ("is:unplayed", |_| {
+        say!("inactive, in no save, saved list or remembered order")
+    }),
     ("is:incomplete", |_| {
         say!("missing a property, like a named Workshop item")
     }),

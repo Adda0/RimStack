@@ -19,26 +19,74 @@ use serde::Serialize;
 )]
 pub enum Action {
     MoveSelected,
-    MoveAcross { active: bool, index: usize },
-    OpenFolder { path: String },
-    OpenUrl { url: String },
-    CopyText { value: String },
-    ApplyFix { mod_id: Option<ModId>, fix: FixSaid },
-    Subscribe { workshop_id: String },
-    CopyToLocal { ids: Vec<ModId>, ask: Ask },
-    Redownload { mod_id: ModId, ask: Ask },
-    Unsubscribe { ids: Vec<ModId> },
-    FindConflicting { kept: Vec<String> },
-    UpdateFromGit { mod_id: ModId },
-    Freeze { mod_id: ModId },
-    FollowUpdates { mod_id: ModId },
-    FileUnder { ids: Vec<ModId> },
-    PutInSub { ids: Vec<ModId>, tag: String },
-    NewSub { ids: Vec<ModId> },
-    Trust { ids: Vec<ModId>, yes: bool },
-    Bin { mods: Vec<Binning> },
-    ToggleSub { active: bool, row: usize },
-    RemoveSub { active: bool, row: usize },
+    MoveAcross {
+        active: bool,
+        index: usize,
+    },
+    OpenFolder {
+        path: String,
+    },
+    OpenUrl {
+        url: String,
+    },
+    CopyText {
+        value: String,
+    },
+    ApplyFix {
+        mod_id: Option<ModId>,
+        fix: FixSaid,
+    },
+    Subscribe {
+        workshop_id: String,
+    },
+    CopyToLocal {
+        ids: Vec<ModId>,
+        ask: Ask,
+    },
+    Redownload {
+        mod_id: ModId,
+        ask: Ask,
+    },
+    Unsubscribe {
+        ids: Vec<ModId>,
+    },
+    FindConflicting {
+        kept: Vec<String>,
+    },
+    UpdateFromGit {
+        mod_id: ModId,
+    },
+    Freeze {
+        mod_id: ModId,
+    },
+    FollowUpdates {
+        mod_id: ModId,
+    },
+    FileUnder {
+        ids: Vec<ModId>,
+    },
+    PutInSub {
+        ids: Vec<ModId>,
+        tag: String,
+    },
+    NewSub {
+        ids: Vec<ModId>,
+    },
+    Trust {
+        ids: Vec<ModId>,
+        yes: bool,
+    },
+    Bin {
+        mods: Vec<Binning>,
+    },
+    ToggleSub {
+        active: bool,
+        row: usize,
+    },
+    RemoveSub {
+        active: bool,
+        row: usize,
+    },
     /// Deletes one mod another way than moving it whole to the bin.
     BinAs {
         name: String,
@@ -78,6 +126,14 @@ pub enum Action {
     PasteTags {
         ids: Vec<ModId>,
         add: bool,
+    },
+    UnsubscribeMany {
+        ids: Vec<ModId>,
+        megabytes: u64,
+    },
+    BinMany {
+        ids: Vec<ModId>,
+        megabytes: u64,
     },
 }
 
@@ -342,7 +398,7 @@ impl LoadOrder {
         } else {
             Vec::new()
         };
-        if !at.active && !self.previewing() {
+        if !at.active && !self.previewing() && !many {
             let ids: Vec<_> = if many {
                 at.selected.to_vec()
             } else {
@@ -388,7 +444,12 @@ impl LoadOrder {
                 _ => Vec::new(),
             }
         };
-        groups.push(Self::last(at, &subject, many, &warned, bin));
+        let cleanup = if many {
+            self.cleanup(app, at.selected)
+        } else {
+            Default::default()
+        };
+        groups.push(Self::last(at, &subject, many, &warned, bin, &cleanup));
         separated(groups)
     }
 
@@ -862,6 +923,7 @@ impl LoadOrder {
         many: bool,
         warned: &[ModId],
         bin: Vec<Binning>,
+        cleanup: &crate::workspace::upkeep::Cleanup,
     ) -> Vec<Entry> {
         let mut group = Vec::new();
         let trust = |ids: Vec<ModId>, yes| Action::Trust { ids, yes };
@@ -893,7 +955,7 @@ impl LoadOrder {
             let text = say!("Ignore version mismatch");
             group.push(Entry::item(text, "check", trust(one, true)));
         }
-        let whole = !bin.is_empty();
+        let whole = !many && !bin.is_empty();
         if whole {
             let text = if many {
                 say_n!(
@@ -926,6 +988,38 @@ impl LoadOrder {
                 let (text, icon) = kind.entry();
                 group.push(Entry::item(text, icon, action).danger());
             }
+        }
+        if cleanup.unsubscribe > 0 {
+            group.push(
+                Entry::item(
+                    say_n!(
+                        cleanup.unsubscribe,
+                        "Unsubscribe {} Workshop mod…",
+                        "Unsubscribe {} Workshop mods…"
+                    ),
+                    "minus",
+                    Action::UnsubscribeMany {
+                        ids: at.selected.to_vec(),
+                        megabytes: cleanup.unsubscribe_bytes / 1_048_576,
+                    },
+                )
+                .danger(),
+            );
+        }
+        if !cleanup.bin.is_empty() {
+            group.push(
+                Entry::item(
+                    say_n!(cleanup.bin.len(), "Delete {} mod…", "Delete {} mods…"),
+                    "trash-2",
+                    Action::BinMany {
+                        ids: (at.selected.iter().copied())
+                            .filter(|id| cleanup.bin.contains(id))
+                            .collect(),
+                        megabytes: cleanup.bin_bytes / 1_048_576,
+                    },
+                )
+                .danger(),
+            );
         }
         group
     }

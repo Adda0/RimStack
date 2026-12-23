@@ -151,11 +151,11 @@ fn unsubscribing_a_mixed_selection_queues_every_workshop_mod_and_hides_it_across
     let ids = entries
         .iter()
         .find_map(|entry| match &entry.action {
-            Some(Action::Unsubscribe { ids }) => Some(ids),
+            Some(Action::UnsubscribeMany { ids, .. }) => Some(ids),
             _ => None,
         })
         .unwrap();
-    assert_eq!(ids, &[first, second]);
+    assert_eq!(ids, &[local, first, second]);
 
     assert_eq!(
         app.queue_unsubscribe(app.unsubscribe_targets(&[first, second, first, local]))
@@ -275,22 +275,54 @@ fn find<'a>(entries: &'a [Entry], text: &str) -> &'a Entry {
 }
 
 #[test]
+fn several_chosen_offer_bulk_cleanup_with_their_total_size() {
+    let (tmp, app) = installed();
+    mod_at(tmp.path(), "game/Mods/hats", "Ann.Hats");
+    app.rescan();
+    let mut order = LoadOrder::read(&app, true, None);
+    let ids: Vec<ModId> = order
+        .list(Side::Inactive)
+        .mods()
+        .iter()
+        .filter_map(|m| m.installed)
+        .take(2)
+        .collect();
+    let at = Clicked {
+        active: false,
+        index: 0,
+        id: ids.first().copied(),
+        selected: &ids,
+        searches: true,
+    };
+    let entries = order.row_menu(&app, &at, "");
+    let bin = entries
+        .iter()
+        .find(|entry| matches!(entry.action, Some(Action::BinMany { .. })))
+        .unwrap();
+    assert!(bin.danger);
+    assert!(bin.text.as_ref().unwrap().to_string().contains("2 mods"));
+    assert!(
+        matches!(bin.action, Some(Action::BinMany { megabytes: 0, .. })),
+        "the small folders round down to zero MB, not a missing total"
+    );
+}
+
+#[test]
 fn several_chosen_mods_are_moved_to_the_bin_together() {
     let (tmp, app) = installed();
     mod_at(tmp.path(), "game/Mods/hats", "Ann.Hats");
     app.rescan();
     let mut order = LoadOrder::read(&app, true, None);
     let entries = menu(&mut order, &app, "ann.roads", &["ann.roads", "ann.hats"]);
-    let bin = find(&entries, "Move 2 mods to the bin…");
+    let bin = find(&entries, "Delete 2 mods…");
     assert!(bin.danger);
-    let Some(Action::Bin { mods }) = &bin.action else {
-        panic!("not a bin action");
+    let Some(Action::BinMany { ids, megabytes }) = &bin.action else {
+        panic!("not a bulk bin action");
     };
     let (_, _, roads) = id_of(&order, "ann.roads");
     let (_, _, hats) = id_of(&order, "ann.hats");
-    let ids: Vec<ModId> = mods.iter().map(|m| m.mod_id).collect();
-    assert_eq!(ids, [roads, hats]);
-    assert_eq!(mods[1].name, "Ann.Hats");
+    assert_eq!(ids, &[roads, hats]);
+    assert_eq!(*megabytes, 0);
 }
 
 #[test]
@@ -303,11 +335,11 @@ fn the_game_s_own_mods_are_left_out_of_the_bin_action() {
         "ludeon.rimworld",
         &["ludeon.rimworld", "ann.roads"],
     );
-    let Some(Action::Bin { mods }) = &find(&entries, "Move 1 mod to the bin…").action else {
-        panic!("not a bin action");
+    let Some(Action::BinMany { ids, .. }) = &find(&entries, "Delete 1 mod…").action else {
+        panic!("not a bulk bin action");
     };
     let (_, _, roads) = id_of(&order, "ann.roads");
-    assert_eq!(mods.iter().map(|m| m.mod_id).collect::<Vec<_>>(), [roads]);
+    assert_eq!(ids, &[roads]);
 }
 
 #[test]
