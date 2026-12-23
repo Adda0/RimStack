@@ -588,20 +588,23 @@ pub(crate) fn shown(cx: &App) -> Option<Entity<Menu>> {
     cx.try_global::<Shown>().map(|shown| shown.0.clone())
 }
 
-#[cfg(all(test, target_os = "linux"))]
-pub(crate) fn redraw(cx: &mut App) {
-    if let Some(menu) = cx.try_global::<Shown>().map(|shown| shown.0.clone()) {
-        menu.update(cx, |_, cx| cx.notify());
-    }
-}
-
+/// The captions of the entries drawn, the test's window into what a menu offers.
 #[cfg(all(test, target_os = "linux"))]
 pub(crate) fn texts(cx: &App) -> Vec<String> {
-    let shown = cx.global::<Shown>().0.read(cx);
+    let Some(shown) = cx.try_global::<Shown>() else {
+        return Vec::new();
+    };
     let text = |entry: &Entry| match entry {
         Entry::Item(item) => item.text.to_string(),
         Entry::Title(text) | Entry::Note(text) => text.to_string(),
         Entry::Line => "-".into(),
     };
-    shown.entries.iter().map(text).collect()
+    shown.0.read(cx).entries.iter().map(text).collect()
+}
+
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) fn redraw(cx: &mut App) {
+    if let Some(menu) = cx.try_global::<Shown>().map(|shown| shown.0.clone()) {
+        menu.update(cx, |_, cx| cx.notify());
+    }
 }
