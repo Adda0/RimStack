@@ -8,6 +8,7 @@ use rimstack_core::base::error::Error;
 use rimstack_core::base::locks::{Held, Shared};
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::base::translate::{LOCALE, detected};
+use rimstack_core::kept::foreign;
 use rimstack_core::kept::owntheme;
 use rimstack_core::kept::settings::{Switch, UPDATE_EVERY};
 use rimstack_core::mods::community;
@@ -219,6 +220,7 @@ impl App {
                 .collect(),
             setup_done: settings.get("setupDone").is_some(),
             rimsort: self.rimsort_found(),
+            rimpy: self.rimpy_file().is_file(),
             official: self
                 .install()
                 .official()
@@ -726,6 +728,32 @@ impl App {
             )
         });
         moved.unwrap_or_else(|problem| problem.sentence().clone())
+    }
+
+    /// The RimPy settings file that keeps row colours, read only.
+    fn rimpy_file(&self) -> PathBuf {
+        self.home
+            .join("AppData/LocalLow")
+            .join("RimPy Mod Manager")
+            .join("config.ini")
+    }
+
+    /// Imports RimPy's colours for mods, read only.
+    pub fn import_rimpy(&self) -> Sentence {
+        let path = self.rimpy_file();
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Self::adopted_said(self.adopt(&foreign::rimpy(&text))),
+            Err(e) => Error::file(&path, e).sentence().clone(),
+        }
+    }
+
+    pub(super) fn adopted_said(added: usize) -> Sentence {
+        say_n!(
+            added,
+            "Tags, notes or colours for {} mod, now here too.",
+            "Tags, notes or colours for {} mods, now here too.",
+            added
+        )
     }
 
     /// A dated, unused folder named mod-settings in RimStack's own data folder.

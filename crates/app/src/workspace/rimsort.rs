@@ -24,6 +24,18 @@ impl App {
             all.push(self.import_rimsort_rules());
         }
         all.extend(self.import_rimsort_tags());
+        // Notes and colours from the same database; tags already there are kept once.
+        if let Some(database) = rimsort_tags::database(&self.rimsort_dir()) {
+            match rimstack_core::kept::foreign::rimsort(&database) {
+                Ok(kept) => {
+                    let added = self.adopt(&kept);
+                    if added > 0 || all.is_empty() {
+                        all.push(Self::adopted_said(added));
+                    }
+                }
+                Err(problem) => all.push(problem.sentence().clone()),
+            }
+        }
         Sentence::joined(" ", all)
     }
 
@@ -102,10 +114,11 @@ mod tests {
         let made = rusqlite::Connection::open(instance.join("aux_metadata.db")).unwrap();
         made.execute_batch(&format!(
             "CREATE TABLE mod_tags (id INTEGER PRIMARY KEY, tag VARCHAR);
-             CREATE TABLE auxiliary_metadata (path VARCHAR PRIMARY KEY, published_file_id VARCHAR);
+             CREATE TABLE auxiliary_metadata (path VARCHAR PRIMARY KEY, published_file_id VARCHAR,
+                 user_notes VARCHAR, color_hex VARCHAR);
              CREATE TABLE tags_table (left_id INTEGER, right_id INTEGER);
              INSERT INTO mod_tags VALUES (1, 'travel'), (2, 'KEEP');
-             INSERT INTO auxiliary_metadata VALUES ('{0}', NULL), ('/gone', '1000001');
+             INSERT INTO auxiliary_metadata VALUES ('{0}', NULL, NULL, NULL), ('/gone', '1000001', NULL, NULL);
              INSERT INTO tags_table VALUES ('{0}', 1), ('{0}', 2), ('/gone', 1);",
             roads.display()
         ))

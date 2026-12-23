@@ -3,6 +3,7 @@ pub mod copies;
 pub mod desktop;
 pub mod digests;
 pub mod download_list;
+pub mod foreign;
 pub mod journal;
 pub mod launches;
 pub mod lists;

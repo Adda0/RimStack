@@ -238,3 +238,10 @@ fn old_databases_are_downloaded_once_then_only_checked() {
     let old = old.duration_since(std::time::UNIX_EPOCH).unwrap();
     assert_eq!(kept, old.as_millis() as u64, "downloaded again");
 }
+
+#[test]
+fn rimpy_missing_says_why() {
+    let (_tmp, app) = installed();
+    let said = app.import_rimpy().to_string();
+    assert!(said.contains("config.ini"), "{said}");
+}

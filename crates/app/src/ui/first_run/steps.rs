@@ -137,8 +137,10 @@ impl FirstRun {
                         vec![Self::tick(
                             theme,
                             "rimsort".into(),
-                            put(&say!("Your load order rules and tags")),
-                            put(&say!("(RimSort files unchanged)")),
+                            put(&say!(
+                                "Own load order rules, and the tags, notes and colours of your mods"
+                            )),
+                            put(&say!("(RimSort's files are only read)")),
                             on,
                             move |_, cx| {
                                 let _ = me.update(cx, |first, cx| {
