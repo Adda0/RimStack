@@ -12,6 +12,8 @@ pub struct Sorted {
     pub order: Vec<usize>,
     pub kept: Vec<Rule>,
     pub dropped: Vec<Rule>,
+    /// Those of `dropped` that gave way because they would take a mod out of its group, not in a loop.
+    pub off_group: Vec<Rule>,
     pub groups: Vec<usize>,
 }
 
@@ -48,6 +50,7 @@ pub fn sort(count: usize, rules: &[Rule]) -> Sorted {
         order: fewest_moves(count, &kept).expect("kept rules have no loop"),
         kept,
         dropped,
+        off_group: Vec::new(),
         groups: vec![0; count],
     }
 }
@@ -94,11 +97,16 @@ pub fn sort_grouped(own: &[Own], bottom_group: usize, rules: &[Rule]) -> Sorted 
                 .map(|r| renumber(r, &|at| sorted.order[at]))
                 .collect()
         };
-        let (kept, dropped) = (back(&again.kept), back(&again.dropped));
+        let (kept, dropped, off_group) = (
+            back(&again.kept),
+            back(&again.dropped),
+            back(&again.off_group),
+        );
         sorted = Sorted {
             order,
             kept,
             dropped,
+            off_group,
             groups,
         };
         if held || seen.contains(&sorted.order) {
@@ -140,15 +148,16 @@ fn grouped_once(own: &[Own], bottom_group: usize, rules: &[Rule]) -> Sorted {
     }
     let group = keep::groups(&own, &after, &any_valid);
     // A hint that would take a mod out of its group gives way, as it does in a loop.
-    let (kept, against): (Vec<Rule>, Vec<Rule>) = kept
+    let (kept, off_group): (Vec<Rule>, Vec<Rule>) = kept
         .into_iter()
         .partition(|r| r.kind != Kind::Hint || group[r.first] <= group[r.then]);
-    dropped.extend(against);
+    dropped.extend(off_group.iter().copied());
     let place: Vec<usize> = (0..count).map(|m| group[m] * count + m).collect();
     Sorted {
         order: ordered(count, &kept, &place).expect("kept rules have no loop"),
         kept,
         dropped,
+        off_group,
         groups: group,
     }
 }
@@ -460,6 +469,7 @@ mod tests {
         let sorted = sort(2, &[weak, strong]);
         assert_eq!(sorted.order, vec![1, 0]);
         assert_eq!(sorted.dropped, vec![weak]);
+        assert!(sorted.off_group.is_empty());
     }
 
     #[test]
@@ -642,6 +652,7 @@ mod tests {
         assert_eq!(across.groups, vec![0, 0, 3, 1]);
         assert_eq!(across.order, vec![0, 1, 3, 2]);
         assert_eq!(across.dropped, vec![hint(2, 0)]);
+        assert_eq!(across.off_group, vec![hint(2, 0)]);
         let inside = grouped(&[0, 3, 3], 9, &[hint(2, 1)]);
         assert_eq!(inside.order, vec![0, 2, 1]);
     }

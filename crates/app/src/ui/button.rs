@@ -1,6 +1,6 @@
 use super::focus;
 use super::theme::{self, Theme};
-use super::tip::{tipped, tipped_with};
+use super::tip::tipped;
 use super::widgets::{TextSized, halo, icon, watched, weighted, with_alpha};
 use gpui::{
     App as Cx, Bounds, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement,
@@ -292,11 +292,15 @@ impl RenderOnce for Btn {
             true => focus::reachable(control, &handle, theme::CORNER, false, window, theme),
             false => control,
         };
-        if self.enabled {
-            tipped_with(control, tip, keep_pointed)
-        } else {
-            tipped(control, tip)
-        }
+        // One hover listener: gpui takes a single one and panics on a second.
+        let (lit, shown_tip) = (self.enabled, tip.clone());
+        let control = control.on_hover(move |over, window, cx| {
+            if lit {
+                keep_pointed(over, window, cx);
+            }
+            super::tip::follow(*over, &shown_tip, cx);
+        });
+        super::tip::pointed(control, tip)
     }
 }
 
@@ -435,15 +439,21 @@ impl RenderOnce for Chip {
                     turn,
                 ))
             })
-            .when_some(pointed, |d, pointed| {
-                d.cursor_pointer().child(super::motion::layer(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .rounded(height / 2.)
-                        .bg(super::motion::over(ground, hovered)),
-                    pointed,
-                ))
+            .when_some(pointed.zip(keep_pointed), |d, (pointed, keep_pointed)| {
+                let shown_tip = self.tip.clone();
+                d.cursor_pointer()
+                    .on_hover(move |over, window, cx| {
+                        keep_pointed(over, window, cx);
+                        super::tip::follow(*over, &shown_tip, cx);
+                    })
+                    .child(super::motion::layer(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded(height / 2.)
+                            .bg(super::motion::over(ground, hovered)),
+                        pointed,
+                    ))
             })
             .when(self.held, |d| d.border_2().border_color(tone))
             .when_some(self.max_width, |d, most| d.max_w(most))
@@ -484,9 +494,10 @@ impl RenderOnce for Chip {
             }
             None => control,
         };
-        match keep_pointed {
-            Some(hover) => tipped_with(control, self.tip, hover),
-            None => tipped(control, self.tip),
+        // A pressable chip has its hover already, with the tip pointed from it.
+        match pressed {
+            true => super::tip::pointed(control, self.tip),
+            false => tipped(control, self.tip),
         }
     }
 }
