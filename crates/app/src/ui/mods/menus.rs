@@ -6,7 +6,7 @@ use crate::ui::text_field::TextField;
 use crate::ui::theme::{CATEGORY_NAMES, SWATCHES, Theme, own_swatch};
 use crate::words::put;
 use crate::workspace::load_order::{Action, Binning, Clicked, Entry, Side};
-use crate::workspace::upkeep::Line as AskLine;
+use crate::workspace::upkeep::{BinKind, Line as AskLine};
 use gpui::{AppContext, Context, Pixels, Point, Window};
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::mods::library::ModId;
@@ -234,6 +234,13 @@ impl Mods {
             }
             Action::Trust { ids, yes } => self.trust(ids.clone(), *yes, cx),
             Action::Bin { mods } => self.ask_bin(mods.clone(), window, cx),
+            Action::BinAs {
+                name,
+                path,
+                mod_id,
+                kind,
+                made,
+            } => self.ask_bin_as((name, path, *mod_id), (*kind, *made), window, cx),
             Action::ToggleSub { active, row } => self.toggle_sub(Side::of(*active), *row, cx),
             Action::RemoveSub { active, row } => self.remove_sub(Side::of(*active), *row, cx),
             Action::DeleteSub { tag } => self.ask_delete_group(tag, window, cx),
@@ -529,6 +536,51 @@ impl Mods {
                     notices::say(crate::words::said_of(&problem), notices::Tone::Err, cx)
                 }
             },
+        );
+    }
+
+    /// The mod's name, folder and id; how to delete it and the DDS textures RimStack made in
+    /// it, for the question.
+    pub(super) fn ask_bin_as(
+        &mut self,
+        (name, folder, id): (&str, &str, ModId),
+        (kind, made): (BinKind, usize),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let me = cx.entity().downgrade();
+        prompt::ask(
+            Question {
+                title: put(&kind.title(name)),
+                lines: vec![
+                    Line::Path(folder.to_string()),
+                    Line::Text(put(&kind.note(made))),
+                ],
+                label: put(&kind.label()),
+                danger: true,
+                run: Box::new(move |_, cx| {
+                    let _ = me.update(cx, |_, cx| {
+                        let app = crate::ui::app(cx);
+                        crate::jobs::run(
+                            "delete a mod",
+                            cx,
+                            move || {
+                                let binned = app.bin_as(id, kind);
+                                if binned.is_ok() {
+                                    app.rescan_soon();
+                                }
+                                binned
+                            },
+                            |mods, binned, cx| {
+                                mods.status.upkeep_problem = crate::words::why_not(&binned);
+                                cx.notify();
+                            },
+                        );
+                    });
+                }),
+            },
+            window,
+            cx,
         );
     }
 

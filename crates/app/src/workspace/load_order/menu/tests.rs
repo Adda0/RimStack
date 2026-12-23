@@ -62,7 +62,11 @@ fn a_local_mod_offers_its_folder_a_tag_and_the_bin() {
     .collect();
     wanted.extend(SWATCHES.iter().map(|(name, _, _)| name.to_string()));
     wanted.push("No colour".to_string());
-    wanted.extend(["-".to_string(), "Move to the bin…".to_string()]);
+    wanted.extend([
+        "-".to_string(),
+        "Move to the bin…".to_string(),
+        "Delete its files, but keep the .dds textures…".to_string(),
+    ]);
     assert_eq!(shown(&entries), wanted);
     assert!(entries.last().unwrap().danger);
     assert!(matches!(

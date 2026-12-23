@@ -39,6 +39,15 @@ pub enum Action {
     Bin { mods: Vec<Binning> },
     ToggleSub { active: bool, row: usize },
     RemoveSub { active: bool, row: usize },
+    /// Deletes one mod another way than moving it whole to the bin.
+    BinAs {
+        name: String,
+        path: String,
+        mod_id: ModId,
+        kind: crate::workspace::upkeep::BinKind,
+        /// DDS textures RimStack made in it, for the question.
+        made: usize,
+    },
     /// Paints the mods' rows with a swatch, by name; an empty name takes the colour off.
     Paint {
         ids: Vec<ModId>,
@@ -182,6 +191,7 @@ struct Subject {
     version_ok: bool,
     offer_trust: bool,
     can_bin: bool,
+    dds_made: usize,
 }
 
 impl Subject {
@@ -218,6 +228,7 @@ impl Subject {
             version_ok: about.version_ok,
             offer_trust: about.offer_trust,
             can_bin: about.can_bin,
+            dds_made: about.dds_made,
             ..Subject::unknown()
         }
     }
@@ -242,6 +253,7 @@ impl Subject {
             version_ok: false,
             offer_trust: false,
             can_bin: false,
+            dds_made: 0,
         }
     }
 }
@@ -721,7 +733,8 @@ impl LoadOrder {
             let text = say!("Ignore version mismatch");
             group.push(Entry::item(text, "check", trust(one, true)));
         }
-        if !bin.is_empty() {
+        let whole = !bin.is_empty();
+        if whole {
             let text = if many {
                 say_n!(
                     bin.len(),
@@ -732,6 +745,27 @@ impl LoadOrder {
                 say!("Move to the bin…")
             };
             group.push(Entry::item(text, "trash-2", Action::Bin { mods: bin }).danger());
+        }
+        if let (false, Some(id)) = (many, at.id) {
+            let kinds = crate::workspace::upkeep::BinKind::offered(
+                subject.dds_made,
+                subject.workshop,
+                whole,
+            );
+            let others = kinds
+                .into_iter()
+                .filter(|kind| *kind != crate::workspace::upkeep::BinKind::Whole);
+            for kind in others {
+                let action = Action::BinAs {
+                    name: subject.name.clone(),
+                    path: subject.path.clone(),
+                    mod_id: id,
+                    kind,
+                    made: subject.dds_made,
+                };
+                let (text, icon) = kind.entry();
+                group.push(Entry::item(text, icon, action).danger());
+            }
         }
         group
     }
