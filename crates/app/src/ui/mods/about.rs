@@ -39,13 +39,14 @@ impl DetailsView {
             .child(icon(mark, theme.icon(), c.ink3))
             .child(
                 div()
-                    .flex_1()
+                    .flex_initial()
                     .min_w_0()
                     .sized_text(theme, theme.body())
                     .text_color(c.ink2)
                     .child(text),
             )
             .child(button)
+            .child(div().flex_1())
             .into_any_element()
     }
 
@@ -350,7 +351,7 @@ impl DetailsView {
                 .gap(theme::GAP)
                 .child(
                     div()
-                        .flex_1()
+                        .flex_initial()
                         .min_w_0()
                         .spaced_text(theme, theme.body(), theme::LEADING)
                         .text_color(c.ink)
@@ -379,6 +380,7 @@ impl DetailsView {
                             crate::ui::open_page(&crate::ui::workshop_page(&id), cx)
                         }),
                 )
+                .child(div().flex_1())
                 .into_any_element(),
             div()
                 .flex()
@@ -821,7 +823,7 @@ impl DetailsView {
                 ))
                 .child(
                     div()
-                        .flex_1()
+                        .flex_initial()
                         .min_w_0()
                         .overflow_hidden()
                         .whitespace_nowrap()
@@ -841,6 +843,7 @@ impl DetailsView {
                             });
                         }),
                 )
+                .child(div().flex_1())
                 .into_any_element(),
         );
         let held = put(&details.held);
@@ -863,7 +866,7 @@ impl DetailsView {
                 .child(defined(theme, put(&say!("Group"))).w(label_width))
                 .child(
                     div()
-                        .flex_1()
+                        .flex_initial()
                         .min_w_0()
                         .overflow_hidden()
                         .whitespace_nowrap()
@@ -886,6 +889,7 @@ impl DetailsView {
                             let _ = mods.update(cx, |mods, cx| mods.group_choices(at, window, cx));
                         }),
                 )
+                .child(div().flex_1())
                 .into_any_element(),
         );
         let (folded, fold) = self.fold("about-facts", false, cx);
