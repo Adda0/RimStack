@@ -7,6 +7,7 @@ pub mod community;
 pub mod conflicts;
 pub mod covers;
 pub mod ddsaudit;
+pub mod defs;
 pub mod demo;
 pub mod describe;
 pub mod details;
