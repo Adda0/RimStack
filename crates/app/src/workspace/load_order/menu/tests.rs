@@ -45,22 +45,26 @@ fn a_local_mod_offers_its_folder_a_tag_and_the_bin() {
     let (_tmp, app) = installed();
     let mut order = LoadOrder::read(&app, true, None);
     let entries = menu(&mut order, &app, "ann.roads", &["ann.roads"]);
-    assert_eq!(
-        shown(&entries),
-        [
-            "Activate",
-            "-",
-            "Open folder",
-            "Copy name",
-            "Copy package ID",
-            "-",
-            "Category…",
-            "# Group by tag",
-            "New tag…",
-            "-",
-            "Move to the bin…",
-        ]
-    );
+    let mut wanted: Vec<String> = [
+        "Activate",
+        "-",
+        "Open folder",
+        "Copy name",
+        "Copy package ID",
+        "-",
+        "Category…",
+        "# Group by tag",
+        "New tag…",
+        "-",
+        "# Colour",
+    ]
+    .iter()
+    .map(|text| text.to_string())
+    .collect();
+    wanted.extend(SWATCHES.iter().map(|(name, _, _)| name.to_string()));
+    wanted.push("No colour".to_string());
+    wanted.extend(["-".to_string(), "Move to the bin…".to_string()]);
+    assert_eq!(shown(&entries), wanted);
     assert!(entries.last().unwrap().danger);
     assert!(matches!(
         entries[0].action,
@@ -340,4 +344,44 @@ fn a_tag_heading_offers_to_fold_and_to_untag() {
     order.toggle_sub(&app, Side::Inactive, row);
     assert_eq!(shown(&order.sub_menu(false, row))[0], "Expand group");
     assert!(order.sub_menu(false, 99).is_empty());
+}
+
+#[test]
+fn a_mods_menu_paints_the_chosen_mods_with_a_swatch() {
+    let (_tmp, app) = installed();
+    let mut order = LoadOrder::read(&app, true, None);
+    let entries = menu(&mut order, &app, "ann.roads", &["ann.roads"]);
+    let texts = shown(&entries);
+    let at = texts.iter().position(|t| t == "# Colour").unwrap();
+    let swatches: Vec<String> = SWATCHES
+        .iter()
+        .map(|(name, _, _)| name.to_string())
+        .collect();
+    assert_eq!(texts[at + 1..at + 1 + swatches.len()], swatches[..]);
+    let none = at + 1 + swatches.len();
+    assert_eq!(texts[none], "No colour");
+    assert!(entries[none].off);
+    let painting = |entry: &Entry| -> (Vec<ModId>, String) {
+        match &entry.action {
+            Some(Action::Paint { ids, name }) => (ids.clone(), name.clone()),
+            _ => panic!("paints"),
+        }
+    };
+    let rose = find(&entries, "Rose");
+    assert!(!rose.ticked);
+    let (ids, name) = painting(rose);
+    assert_eq!(name, "Rose");
+    app.set_colour(&ids, &name);
+    order.sync(&app);
+    let entries = menu(&mut order, &app, "ann.roads", &["ann.roads"]);
+    let (_, _, roads) = id_of(&order, "ann.roads");
+    assert_eq!(order.details(&app, roads).colour, "Rose");
+    assert!(find(&entries, "Rose").ticked);
+    let none = find(&entries, "No colour");
+    assert!(!none.off);
+    let (ids, name) = painting(none);
+    assert!(name.is_empty());
+    app.set_colour(&ids, &name);
+    order.sync(&app);
+    assert_eq!(order.details(&app, roads).colour, "");
 }

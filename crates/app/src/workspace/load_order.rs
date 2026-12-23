@@ -104,6 +104,7 @@ fn arranged(app: &App, library: &Library) -> rimstack_core::mods::library::Arran
             if tag_headings {
                 m.sub = note.group().to_string();
             }
+            m.colour = note.colour.clone();
             if let Some(chosen) = Category::from_kept(&note.category) {
                 m.category = chosen;
                 m.filed = chosen;

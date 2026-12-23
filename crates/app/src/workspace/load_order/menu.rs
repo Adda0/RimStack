@@ -1,6 +1,7 @@
 use super::details::{Details, FixSaid, NotInstalled};
 use super::{LoadOrder, Side};
 use crate::App;
+use crate::ui::theme::SWATCHES;
 use crate::workspace::upkeep::Line;
 use rimstack_core::base::sentence::Sentence;
 use rimstack_core::mods::library::ModId;
@@ -38,6 +39,11 @@ pub enum Action {
     Bin { mods: Vec<Binning> },
     ToggleSub { active: bool, row: usize },
     RemoveSub { active: bool, row: usize },
+    /// Paints the mods' rows with a swatch, by name; an empty name takes the colour off.
+    Paint {
+        ids: Vec<ModId>,
+        name: String,
+    },
     /// Takes the tag off every mod grouped under it.
     DeleteSub {
         tag: String,
@@ -83,6 +89,11 @@ pub struct Entry {
     pub off: bool,
     #[serde(skip_serializing_if = "unset")]
     pub danger: bool,
+    /// The swatch the entry is drawn in, by name.
+    #[serde(skip_serializing_if = "empty")]
+    pub swatch: &'static str,
+    #[serde(skip_serializing_if = "unset")]
+    pub ticked: bool,
     #[serde(flatten)]
     pub action: Option<Action>,
 }
@@ -112,6 +123,15 @@ impl Entry {
         Entry {
             danger: true,
             ..self
+        }
+    }
+
+    /// A swatch, named in its own colour.
+    fn swatch(name: &'static str, ticked: bool, action: Action) -> Self {
+        Entry {
+            swatch: name,
+            ticked,
+            ..Entry::item(Sentence::said(name, Vec::new()), "", action)
         }
     }
 }
@@ -154,6 +174,7 @@ struct Subject {
     frozen: String,
     group_choices: Option<Vec<String>>,
     sub: String,
+    colour: String,
     version_ok: bool,
     offer_trust: bool,
     can_bin: bool,
@@ -189,6 +210,7 @@ impl Subject {
             frozen: about.frozen,
             group_choices: Some(about.group_choices),
             sub: about.sub,
+            colour: about.colour,
             version_ok: about.version_ok,
             offer_trust: about.offer_trust,
             can_bin: about.can_bin,
@@ -212,6 +234,7 @@ impl Subject {
             frozen: String::new(),
             group_choices: None,
             sub: String::new(),
+            colour: String::new(),
             version_ok: false,
             offer_trust: false,
             can_bin: false,
@@ -283,25 +306,7 @@ impl LoadOrder {
         if !subject.repository.is_empty() {
             groups.push(Self::git(at, &subject));
         }
-        let tagged = if many {
-            self.tagged(at.selected, &subject.sub)
-        } else {
-            Vec::new()
-        };
-        groups.push(Self::filing(at, &subject, many, &tagged));
-        let bin = if many {
-            self.binnable(app, at.selected)
-        } else {
-            match (subject.can_bin, at.id) {
-                (true, Some(mod_id)) => vec![Binning {
-                    mod_id,
-                    name: subject.name.clone(),
-                    path: subject.path.clone(),
-                }],
-                _ => Vec::new(),
-            }
-        };
-        groups.push(Self::last(at, &subject, many, &warned, bin));
+        groups.push(Self::colouring(at, &subject));
         separated(groups)
     }
 
@@ -592,6 +597,28 @@ impl LoadOrder {
                 .danger(),
             );
         }
+        group
+    }
+
+    /// Paints the chosen mods' rows, as RimSort and RimPy users do to spot mods at a glance.
+    fn colouring(at: &Clicked, subject: &Subject) -> Vec<Entry> {
+        let (Some(id), true) = (at.id, subject.group_choices.is_some()) else {
+            return Vec::new();
+        };
+        let ids = match at.selected.contains(&id) {
+            true => at.selected.to_vec(),
+            false => vec![id],
+        };
+        let paint = |name: &str| Action::Paint {
+            ids: ids.clone(),
+            name: name.to_string(),
+        };
+        let mut group = vec![Entry::title(say!("Colour"))];
+        for (name, _, _) in SWATCHES {
+            group.push(Entry::swatch(name, name == subject.colour, paint(name)));
+        }
+        let none = Entry::item(say!("No colour"), "x", paint(""));
+        group.push(none.off(subject.colour.is_empty()));
         group
     }
 
