@@ -388,6 +388,8 @@ pub mod flag {
     pub const IN_SEARCH: u16 = 512;
     pub const OUTDATED: u16 = 1024;
     pub const REPLACED: u16 = 2048;
+    /// A library no active mod needs.
+    pub const UNUSED: u16 = 1024;
 }
 
 impl GroupedList {

@@ -74,6 +74,9 @@ const TERMS: &[(&str, About)] = &[
     ("is:replaced", |_| {
         say!("has a newer replacement on the Workshop")
     }),
+    ("is:unused", |_| say!("a library no active mod needs")),
+    ("size:>", |_| say!("bigger than this many megabytes")),
+    ("size:<", |_| say!("smaller than this many megabytes")),
     ("in:search", |_| say!("matched the last file search")),
     ("older:", |_| {
         say!("last updated on the Workshop at least this many years ago")
