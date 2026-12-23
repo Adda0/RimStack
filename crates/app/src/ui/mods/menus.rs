@@ -246,6 +246,9 @@ impl Mods {
             Action::GroupMenu { ids, tagged } => {
                 self.open_group_menu(ids.clone(), tagged.clone(), window, cx)
             }
+            Action::ColourMenu { mod_id, ids } => {
+                self.open_colour_menu(*mod_id, ids.clone(), window, cx)
+            }
             Action::Trust { ids, yes } => self.trust(ids.clone(), *yes, cx),
             Action::Bin { mods } => self.ask_bin(mods.clone(), window, cx),
             Action::BinAs {
@@ -344,6 +347,23 @@ impl Mods {
         let entries = self.list.update(cx, |list, _| {
             list.order.group_menu_for(&app, &ids, &tagged)
         });
+        let Some(at) = at else { return };
+        self.open_entries(entries, at, window, cx);
+    }
+
+    /// The swatches in a menu of their own, where the row menu's single entry was.
+    pub(super) fn open_colour_menu(
+        &mut self,
+        mod_id: ModId,
+        ids: Vec<ModId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = menu::shown_at(cx);
+        let app = crate::ui::app(cx);
+        let entries = self
+            .list
+            .update(cx, |list, _| list.order.colour_menu(&app, mod_id, &ids));
         let Some(at) = at else { return };
         self.open_entries(entries, at, window, cx);
     }

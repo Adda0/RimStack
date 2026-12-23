@@ -67,6 +67,11 @@ pub enum Action {
         updated: u64,
         ask: Ask,
     },
+    /// One entry, as the swatches are many: opens them in a menu of their own, searchable.
+    ColourMenu {
+        mod_id: ModId,
+        ids: Vec<ModId>,
+    },
 }
 
 /// A mod to move to the bin, with what the question names.
@@ -161,6 +166,14 @@ impl Entry {
             ..Entry::item(Sentence::said(name, Vec::new()), "", action)
         }
     }
+
+    /// Carries a swatch along, as the row menu's colour entry shows the colour in use.
+    fn painted(self, name: &'static str) -> Self {
+        Entry {
+            swatch: name,
+            ..self
+        }
+    }
 }
 
 fn separated(groups: Vec<Vec<Entry>>) -> Vec<Entry> {
@@ -175,6 +188,14 @@ fn separated(groups: Vec<Vec<Entry>>) -> Vec<Entry> {
         entries.extend(group);
     }
     entries
+}
+
+/// The colour in use as one of the theme's swatch names, empty when it is not one.
+fn colour_of(colour: &str) -> &'static str {
+    SWATCHES
+        .iter()
+        .find(|(name, _, _)| *name == colour)
+        .map_or("", |(name, _, _)| *name)
 }
 
 pub struct Clicked<'a> {
@@ -720,7 +741,8 @@ impl LoadOrder {
         group
     }
 
-    /// Paints the chosen mods' rows, as RimSort and RimPy users do to spot mods at a glance.
+    /// Paints the chosen mods' rows, as RimSort and RimPy users do to spot mods at a glance:
+    /// one entry, showing the colour in use, whose menu narrows the swatches as one types.
     fn colouring(at: &Clicked, subject: &Subject) -> Vec<Entry> {
         let (Some(id), true) = (at.id, subject.group_choices.is_some()) else {
             return Vec::new();
@@ -729,13 +751,29 @@ impl LoadOrder {
             true => at.selected.to_vec(),
             false => vec![id],
         };
+        let item = Entry::item(
+            say!("Colour"),
+            "palette",
+            Action::ColourMenu { mod_id: id, ids },
+        );
+        match subject.colour.is_empty() {
+            true => vec![item],
+            false => vec![item.painted(colour_of(&subject.colour))],
+        }
+    }
+
+    /// The swatches for the chosen mods, one of the entries the menu's search narrows to,
+    /// and taking the colour off: opened by the row menu's one colour entry.
+    pub fn colour_menu(&mut self, app: &App, id: ModId, ids: &[ModId]) -> Vec<Entry> {
+        let subject = Subject::held(self.details(app, id));
         let paint = |name: &str| Action::Paint {
-            ids: ids.clone(),
+            ids: ids.to_vec(),
             name: name.to_string(),
         };
         let mut group = vec![Entry::title(say!("Colour"))];
         for (name, _, _) in SWATCHES {
-            group.push(Entry::swatch(name, name == subject.colour, paint(name)));
+            let picked = Entry::swatch(name, name == subject.colour, paint(name)).pick();
+            group.push(picked);
         }
         let none = Entry::item(say!("No colour"), "x", paint(""));
         group.push(none.off(subject.colour.is_empty()));
