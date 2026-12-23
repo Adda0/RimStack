@@ -553,7 +553,7 @@ fn quitting_with_the_window_open_keeps_its_place_and_what_was_just_typed() {
         mods.update(cx, |mods, cx| {
             let id = mods.active.rows.iter().find_map(|r| r.mod_id).unwrap();
             mods.choose(Side::Active, id, cx);
-            app.set_note(id, "typed", "");
+            app.set_tags(&[id], "typed");
         });
         cx.shutdown();
     });

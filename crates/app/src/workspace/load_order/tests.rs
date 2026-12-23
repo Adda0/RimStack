@@ -744,7 +744,7 @@ fn tag_headings_can_be_hidden_and_the_tags_stay() {
     let (_tmp, app) = installed();
     let mut order = LoadOrder::read(&app, true, None);
     let id = roads(&order, Side::Inactive);
-    app.set_note(id, "Travel, keep", "");
+    app.set_tags(&[id], "Travel, keep");
     order.sync(&app);
     let headings = |order: &LoadOrder| {
         let rows = order.rows(&app, Side::Inactive);
