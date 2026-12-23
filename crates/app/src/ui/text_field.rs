@@ -47,6 +47,9 @@ pub struct Edited;
 
 pub struct Entered;
 
+/// Runs when the field's Escape key is pressed.
+type OnEscape = Box<dyn Fn(&mut Context<TextField>) + 'static>;
+
 /// A text box edited by gpui-base's engine, its text kept here as well: a caller without a
 /// window reads and sets it at once, and the engine follows when it has one.
 pub struct TextField {
@@ -60,6 +63,8 @@ pub struct TextField {
     area: usize,
     /// Esc leaves the text as it is, as in a field that holds what is kept rather than a filter.
     kept_on_escape: bool,
+    /// Told when Escape is pressed, so a field's owner can close what it shows around it.
+    on_escape: Option<OnEscape>,
     /// Shown to be selected and copied, never typed in, as `CopyText` was.
     read_only: bool,
     weight: Option<gpui::FontWeight>,
@@ -90,6 +95,7 @@ impl TextField {
             focused: std::cell::Cell::new(false),
             area: 0,
             kept_on_escape: false,
+            on_escape: None,
             read_only: false,
             weight: None,
             colour: None,
@@ -122,6 +128,12 @@ impl TextField {
 
     pub fn kept_on_escape(mut self) -> Self {
         self.kept_on_escape = true;
+        self
+    }
+
+    /// Runs `run` when Escape is pressed, whatever `kept_on_escape` does to the text.
+    pub fn on_escape(mut self, run: impl Fn(&mut Context<Self>) + 'static) -> Self {
+        self.on_escape = Some(Box::new(run));
         self
     }
 

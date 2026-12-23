@@ -172,7 +172,12 @@ impl Render for TextField {
             .text_color(ink)
             .when_some(self.weight, |d, weight| d.font_weight(weight))
             .on_action(cx.listener(|_, _: &Enter, _, _| {}))
-            .on_action(cx.listener(|_, _: &Escape, _, _| {}))
+            .on_action(cx.listener(|field, _: &Escape, _, cx| {
+                if let Some(escape) = field.on_escape.take() {
+                    escape(cx);
+                    field.on_escape = Some(escape);
+                }
+            }))
             .child(each!(state, |s| s.into_any_element()))
     }
 }
