@@ -163,6 +163,12 @@ fn moved(old: &[Pixels], new: &[Pixels], at: Pixels) -> Pixels {
     let row = row.min(new.len() - 2);
     new[row] + (at - old[row]).min(new[row + 1] - new[row])
 }
+/// How far Page Up and Page Down step: a view full of rows, less one to land on.
+pub fn page_of(scroll: &Scrolling, line: Pixels) -> usize {
+    let shown = f32::from(scroll.borrow().shown());
+    let rows = (shown / f32::from(line).max(1.)).floor() as usize;
+    rows.saturating_sub(1).max(1)
+}
 
 type Draw = Box<dyn Fn(Range<usize>, Pixels, &mut Window, &mut Cx) -> Vec<AnyElement>>;
 type Refit = Box<dyn Fn(Pixels, &mut Window, &mut Cx) -> Option<Rc<[Pixels]>>>;
