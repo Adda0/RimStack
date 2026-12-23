@@ -18,6 +18,7 @@ pub mod infer;
 pub mod library;
 pub mod list;
 pub mod list_file;
+pub mod lock;
 pub mod opacity;
 pub mod ordering;
 pub mod packed;
