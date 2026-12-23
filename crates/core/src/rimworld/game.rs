@@ -196,14 +196,6 @@ impl Game {
     /// `Contents/Resources/Data/Managed` of the Mac bundle, which is itself the
     /// game's folder when it holds the data (`paths::content_root`).
     pub fn find(game_dir: &Path) -> Option<Self> {
-        let dll = Self::locate(game_dir)?;
-        let game = Self::read(&std::fs::read(dll).ok()?)?;
-        game.ships = beside(dll.parent()?);
-        Some(game)
-    }
-
-    /// The `Assembly-CSharp.dll` [`Game::find`] reads.
-    pub fn locate(game_dir: &Path) -> Option<PathBuf> {
         const MAC: [&str; 2] = ["Contents/MacOS", "Contents/Resources/Data/Managed"];
         let mut below: Vec<PathBuf> = std::fs::read_dir(game_dir)
             .ok()?
@@ -217,7 +209,7 @@ impl Game {
             .chain(MAC.map(|m| game_dir.join(m)))
             .chain(below)
             .collect();
-        places
+        let dll = places
             .iter()
             .map(|p| p.join("Assembly-CSharp.dll"))
             .find(|f| f.is_file())?;

@@ -167,6 +167,7 @@ pub struct App {
     activated_writes: crate::jobs::Single<rimstack_core::kept::activated::Since>,
     /// What `activated.json` was last made to hold, read in its place while it is written.
     activated_kept: Mutex<Option<rimstack_core::kept::activated::Since>>,
+    code: Arc<install::CodeRecord>,
     install: Reread<install::Install>,
     /// Numbers readings of the install as they start; the newest stored one's is kept, so a
     /// reading begun earlier and done later never replaces it.
@@ -271,7 +272,7 @@ impl App {
         let setup = instances::Setup::read(&data_dir, &settings_dir.join("settings.json"));
         let bus = Arc::<crate::changes::Bus>::default();
         Self {
-        settings: RwLock::new(setup.merged()),
+            settings: RwLock::new(setup.merged()),
             prefs: Arc::default(),
             prefs_kept: Arc::default(),
             prefs_writes: crate::jobs::Single::default(),
@@ -282,13 +283,14 @@ impl App {
             activated_kept: Mutex::default(),
             home,
             settings_dir,
+            code: install::CodeRecord::in_folder(&data_dir),
             data_dir,
             given,
             system_languages: Vec::new(),
             detected_language: Derived::default(),
             install: Reread::new(),
-        install_started: AtomicU64::new(0),
-        install_stored: Mutex::new(0),
+            install_started: AtomicU64::new(0),
+            install_stored: Mutex::new(0),
             session: OnceLock::new(),
             notes: OnceLock::new(),
             user_rules: OnceLock::new(),
@@ -305,13 +307,13 @@ impl App {
             transport: web.clone(),
             watch: Arc::new(key::Watch::new(web)),
             keyed: Mutex::default(),
-        site_pages: browse::site_pages(),
-        site: Derived::default(),
+            site_pages: browse::site_pages(),
+            site: Derived::default(),
             fixture_source: OnceLock::new(),
             previews_trimmed: std::sync::Once::new(),
             browse_details: Mutex::new(Default::default()),
             download_list: OnceLock::new(),
-        digests: OnceLock::new(),
+            digests: OnceLock::new(),
             texture_manifest: Derived::default(),
             steamcmd: Reread::new(),
             conflicts: RwLock::new(None),
@@ -319,7 +321,7 @@ impl App {
             facts: RwLock::default(),
             facts_runs: AtomicU64::new(0),
             facts_counted: Default::default(),
-        facts_record: Mutex::new(None),
+            facts_record: Mutex::new(None),
             behind: RwLock::new(None),
             removed: RwLock::new(None),
             played: Arc::new(RwLock::new(None)),
@@ -329,19 +331,19 @@ impl App {
             log_read: Mutex::new(None),
             find: find::Find::default(),
             rescans: crate::jobs::Single::default(),
-        unsubscribing: Mutex::default(),
-        fetched_notes: Mutex::default(),
-        fetched_notes_writes: crate::jobs::Single::default(),
+            unsubscribing: Mutex::default(),
+            fetched_notes: Mutex::default(),
+            fetched_notes_writes: crate::jobs::Single::default(),
             log_keeping: crate::jobs::Single::default(),
             snapshots_named: Arc::default(),
             records_waiting: Arc::default(),
             records_writes: crate::jobs::Single::default(),
-        unwritten: Unwritten {
-            said: Arc::default(),
-            bus: bus.clone(),
-        },
-        bus,
-        own_theme: Mutex::default(),
+            unwritten: Unwritten {
+                said: Arc::default(),
+                bus: bus.clone(),
+            },
+            bus,
+            own_theme: Mutex::default(),
             setup: RwLock::new(setup),
             setup_writes: crate::jobs::Single::default(),
             folder_bytes: Derived::default(),
@@ -420,7 +422,7 @@ impl App {
         self.own_dir().join("launches.json")
     }
 
-    /// What the last scan read from each mod's About.xml and dlls.
+    /// What the last scan read of each mod's About.xml.
     pub fn mods_read_file(&self) -> PathBuf {
         self.data_dir.join("mods-read.json")
     }
@@ -552,11 +554,16 @@ impl App {
 
     fn install(&self) -> Arc<install::Install> {
         self.install
-            .get(|| self.install_at(Arc::new(self.find_paths()), self.mods_read_file()))
+            .get(|| self.install_at(Arc::new(self.find_paths())))
     }
 
     fn install_at(&self, paths: Arc<paths::Paths>) -> install::Install {
-        install::Install::of(paths, self.workshop_pictures_dir(), self.mods_read_file())
+        install::Install::of(
+            paths,
+            self.workshop_pictures_dir(),
+            self.code.clone(),
+            self.mods_read_file(),
+        )
     }
 
     pub fn paths(&self) -> Arc<paths::Paths> {
@@ -684,7 +691,7 @@ impl App {
     pub fn rescan(&self) {
         loop {
             let mine = self.install_started.fetch_add(1, Ordering::SeqCst) + 1;
-            let fresh = self.install_at(self.paths(), self.mods_read_file()).read_all();
+            let fresh = self.install_at(self.paths()).read_all();
             match self.keep_reading(mine, fresh) {
                 Kept::Yes => break,
                 Kept::Older => return,
@@ -722,8 +729,7 @@ impl App {
     /// Everything is in place before anyone is told.
     pub fn reread_folders(&self) {
         let mine = self.install_started.fetch_add(1, Ordering::SeqCst) + 1;
-        let fresh =
-            self.install_at(Arc::new(self.find_paths()), self.mods_read_file()).read_all();
+        let fresh = self.install_at(Arc::new(self.find_paths())).read_all();
         let on_disk = fresh.on_disk();
         let mut stored = self.install_stored.held();
         *stored = (*stored).max(mine);

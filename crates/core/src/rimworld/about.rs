@@ -107,10 +107,10 @@ pub fn published_file_id_file(mod_root: &Path) -> Option<PathBuf> {
     let exact = mod_root.join("About").join("PublishedFileId.txt");
     match exact.is_file() {
         true => Some(exact),
-        false => child_ignoring_case(
-            &child_ignoring_case(mod_root, "about")?,
-            "publishedfileid.txt",
-        ),
+        false => {
+            let about_dir = entry_named(&listed(mod_root), "about")?;
+            entry_named(&listed(&about_dir), "publishedfileid.txt")
+        }
     }
 }
 /// What `About/PublishedFileId.txt` says, from the file it found: as written, trimmed.

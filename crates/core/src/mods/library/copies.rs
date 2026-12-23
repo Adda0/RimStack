@@ -77,7 +77,7 @@ impl Library {
     /// loads, another of the same id and place coming first.
     pub fn written_for(&self, id: ModId) -> Option<String> {
         let m = self.get(id)?;
-        let written = self.written_id(id.index());
+        let written = self.written_id(id.index(), &self.keys_outside_workshop());
         let found = resolve_active(std::slice::from_ref(&written), &self.installed);
         matches!(found.first(), Some(Resolved::Found(x)) if x.path == m.path).then_some(written)
     }
