@@ -6,6 +6,12 @@ use rimstack_core::mods::library::ModId;
 use rimstack_core::mods::list::Category;
 use std::collections::BTreeMap;
 
+/// A tag offered while one is typed, with the whole text the field takes when it is picked.
+pub struct TagOffer {
+    pub tag: String,
+    pub text: String,
+}
+
 impl App {
     /// An id from an earlier reading changes nothing; so does a change that leaves every note as it was.
     pub fn change_notes(
@@ -103,6 +109,24 @@ impl App {
 
     pub fn remove_tag(&self, ids: &[ModId], tag: &str) {
         self.change_notes(ids, Changes::NOTES, |note| note.remove_tag(tag));
+    }
+
+    /// For the tag typed after the last comma of `text`: each tag to offer, with the whole
+    /// text the box takes when it is picked.
+    pub fn tag_offers(&self, text: &str) -> Vec<TagOffer> {
+        let before = match text.rfind(',') {
+            Some(at) => format!("{} ", &text[..=at]),
+            None => String::new(),
+        };
+        self.notes()
+            .reading()
+            .tags_for(text, 8)
+            .into_iter()
+            .map(|tag| TagOffer {
+                text: format!("{before}{tag}, "),
+                tag,
+            })
+            .collect()
     }
 
     /// How many mods sit under the group `name`.
