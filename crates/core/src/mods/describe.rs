@@ -22,6 +22,51 @@ pub struct Trouble {
     pub fix: Fix,
     /// What `Note::ignored` holds to ignore it; empty for a game version, which has `Fix::Trust`.
     pub key: String,
+    pub kind: TroubleKind,
+}
+
+/// What a trouble is about: the Problems panel lists each kind under a heading of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TroubleKind {
+    NeededOff,
+    NeededMissing,
+    NotInstalled,
+    Incompatible,
+    Repeated,
+    OutOfOrder,
+    GameVersion,
+    NoVersions,
+    NoWorkshopId,
+    GoneFromWorkshop,
+    Duplicate,
+    XmlBroken,
+    PatchMisses,
+    OwnHarmony,
+    DllClash,
+    LoadFoldersCase,
+}
+
+impl TroubleKind {
+    pub fn heading(self) -> &'static str {
+        match self {
+            TroubleKind::NeededOff => named("Inactive dependencies"),
+            TroubleKind::NeededMissing => named("Missing dependencies"),
+            TroubleKind::NotInstalled => named("Not installed"),
+            TroubleKind::Incompatible => named("Incompatible"),
+            TroubleKind::Repeated => named("Active twice"),
+            TroubleKind::OutOfOrder => named("Out of order"),
+            TroubleKind::GameVersion => named("Made for another game version"),
+            TroubleKind::NoVersions => named("No supported versions"),
+            TroubleKind::NoWorkshopId => named("No Workshop id"),
+            TroubleKind::GoneFromWorkshop => named("Gone from the Workshop"),
+            TroubleKind::Duplicate => named("Installed more than once"),
+            TroubleKind::XmlBroken => named("XML that will not load"),
+            TroubleKind::PatchMisses => named("Patches miss their defs"),
+            TroubleKind::OwnHarmony => named("Ships its own 0Harmony.dll"),
+            TroubleKind::DllClash => named("Dlls other active mods also ship"),
+            TroubleKind::LoadFoldersCase => named("LoadFolders.xml letter case"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,19 +145,6 @@ impl Fix {
             Fix::Move(..) => named("Move it there"),
             Fix::Trust => named("Ignore"),
             Fix::Sort => named("Sort"),
-        }
-    }
-
-    pub fn group(&self) -> &'static str {
-        match self {
-            Fix::None => named("Other"),
-            Fix::Activate(_) => named("Inactive dependencies"),
-            Fix::Subscribe(_) | Fix::Search(_) => named("Missing dependencies"),
-            Fix::Deactivate(_) => named("Incompatible"),
-            Fix::Repeated(_) => named("Active twice"),
-            Fix::Move(..) => named("Out of order"),
-            Fix::Trust => named("Made for another game version"),
-            Fix::Sort => named("In the wrong order"),
         }
     }
 }
@@ -288,6 +320,7 @@ pub fn lacking(library: &Library, m: &Mod) -> Option<Trouble> {
         short: say!("No Workshop id"),
         fix: Fix::None,
         key: "no-workshop-id".to_string(),
+        kind: TroubleKind::NoWorkshopId,
     })
 }
 
@@ -327,6 +360,7 @@ pub fn unversioned(library: &Library, m: &Mod) -> Option<Trouble> {
         short: say!("No supported versions"),
         fix: Fix::None,
         key: "no-versions".to_string(),
+        kind: TroubleKind::NoVersions,
     })
 }
 
@@ -362,7 +396,7 @@ pub fn troubles(
             Problem::Requires { id, .. } => stand_in(library, mods, workshop, replaced, id),
             _ => None,
         };
-        let (words, short, fix) = match &problem {
+        let (words, short, fix, kind) = match &problem {
             Problem::Requires { id, name } if instead.is_some() => {
                 let name = name.clone().unwrap_or_else(|| missing(id).0);
                 let other = instead.map(|m| m.name.as_str()).unwrap_or_default();
@@ -381,6 +415,7 @@ pub fn troubles(
                 Fix::Activate(crate::rimworld::id::fold(
                     &crate::rimworld::id::split_steam(id).0,
                 )),
+                TroubleKind::NeededOff,
             ),
             Problem::Requires { id, name: None } => {
                 let folded = crate::rimworld::id::fold(&crate::rimworld::id::split_steam(id).0);
@@ -389,6 +424,7 @@ pub fn troubles(
                         say!("Requires the {} DLC (not installed)", dlc),
                         say!("Missing the {} DLC", dlc),
                         Fix::None,
+                        TroubleKind::NeededMissing,
                     ),
                     None => {
                         let (name, fix) = missing(id);
@@ -396,6 +432,7 @@ pub fn troubles(
                             say!("Requires {} (not installed)", name),
                             say!("Missing {}", name),
                             fix,
+                            TroubleKind::NeededMissing,
                         )
                     }
                 }
@@ -404,6 +441,7 @@ pub fn troubles(
                 say!("Incompatible with {}.", mods[*with].name),
                 say!("Not with {}", mods[*with].name),
                 Fix::Deactivate(*with),
+                TroubleKind::Incompatible,
             ),
             Problem::GameVersion { supports } => (
                 say!(
@@ -413,6 +451,7 @@ pub fn troubles(
                 ),
                 say!("Made for {}", details::newest(supports).unwrap_or_default()),
                 Fix::Trust,
+                TroubleKind::GameVersion,
             ),
         };
         Trouble {
@@ -421,6 +460,7 @@ pub fn troubles(
             short,
             fix,
             key,
+            kind,
         }
     };
     let mut all: Vec<Vec<Trouble>> = found
@@ -456,6 +496,7 @@ pub fn troubles(
             words,
             short,
             fix: Fix::Sort,
+            kind: TroubleKind::OutOfOrder,
             key,
         });
     }
@@ -470,6 +511,7 @@ pub fn troubles(
             short: say!("Same ID as {}", name),
             fix: Fix::None,
             key: "same-id".to_string(),
+            kind: TroubleKind::Duplicate,
         });
     }
     for (first, second) in repeated(library, mods) {
@@ -485,6 +527,7 @@ pub fn troubles(
             short: say!("Active twice"),
             fix: Fix::Repeated(second),
             key: "twice".to_string(),
+            kind: TroubleKind::Repeated,
         };
         all[first].insert(0, twice);
     }
@@ -496,6 +539,7 @@ pub fn troubles(
                 short: say!("Not installed"),
                 fix: missing(&m.id).1,
                 key: "missing".to_string(),
+                kind: TroubleKind::NotInstalled,
             });
         }
         if let Some(lack) = lacking(library, m) {
@@ -574,6 +618,7 @@ fn duplicate(library: &Library, m: &Mod, read: &HashMap<ModId, String>) -> Optio
             short: say!("another copy is installed"),
             fix: Fix::None,
             key: "duplicate".to_string(),
+            kind: TroubleKind::Duplicate,
         }
     } else {
         let winner = copies.all.iter().copied().find(|o| read.contains_key(o))?;
@@ -589,6 +634,7 @@ fn duplicate(library: &Library, m: &Mod, read: &HashMap<ModId, String>) -> Optio
             short: say!("the game loads another copy"),
             fix: Fix::None,
             key: "duplicate".to_string(),
+            kind: TroubleKind::Duplicate,
         }
     };
     Some(trouble)

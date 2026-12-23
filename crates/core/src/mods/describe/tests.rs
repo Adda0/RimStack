@@ -17,6 +17,7 @@ fn a_mod_is_warned_for_its_version_when_one_of_its_problems_is_trusted_away() {
         short: Sentence::default(),
         fix,
         key: String::new(),
+        kind: TroubleKind::GameVersion,
     };
     assert!(warned_for_version(&[
         trouble(Fix::None),
@@ -220,6 +221,7 @@ fn an_ignored_problem_is_taken_out_and_an_incompatibility_from_both_sides() {
             "not-with:{}",
             crate::rimworld::id::fold(&library.active[with].id)
         ),
+        kind: TroubleKind::Incompatible,
     };
     found[0].push(not_with(1));
     found[1].push(not_with(0));
@@ -270,13 +272,13 @@ fn the_game_s_own_parts_are_not_warned_about_for_the_version_they_list() {
 }
 
 #[test]
-fn a_fix_has_an_action_a_target_a_button_and_a_kind() {
+fn a_fix_has_an_action_a_target_and_a_button() {
     let fix = Fix::Activate("a.fine".to_string());
     assert_eq!(
         (fix.action(), fix.target().as_str()),
         ("activate", "a.fine")
     );
-    assert_eq!(fix.group(), "Inactive dependencies");
+    assert_eq!(TroubleKind::NeededOff.heading(), "Inactive dependencies");
     let other = Fix::Deactivate(3);
     assert_eq!(
         (other.action(), other.target().as_str()),
@@ -297,6 +299,7 @@ fn problems_are_counted_by_what_solves_them() {
         short: Sentence::default(),
         fix,
         key: String::new(),
+        kind: TroubleKind::GameVersion,
     };
     let needs = |id: &str| trouble(true, Fix::Activate(id.to_string()));
     let counted = tally(&[
