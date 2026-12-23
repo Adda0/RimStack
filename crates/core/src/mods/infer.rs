@@ -35,6 +35,8 @@ pub struct Scanned {
     #[serde(deserialize_with = "sharing_files")]
     pub asks_for: Vec<InFile>,
     pub assemblies: HashSet<String>,
+    /// What the load folders' Assemblies directories ship, for clash checks.
+    pub dlls: Vec<Dll>,
     #[serde(deserialize_with = "sharing_files")]
     pub uses: Vec<InFile>,
     pub types: HashSet<String>,
@@ -42,6 +44,27 @@ pub struct Scanned {
     pub patches: Vec<InFile>,
     /// The files' XML as the game would read it; `Scanned::default`'s helpers leave it empty.
     pub xml: xmlcheck::Read,
+}
+
+/// A file an Assemblies folder ships: its name as written, its size and the
+/// version the file names itself with, when it is a .NET assembly.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Dll {
+    pub file: String,
+    pub size: u64,
+    pub version: Option<[u16; 4]>,
+}
+
+impl Dll {
+    /// The same file shipped twice: the game loads one copy, and identical
+    /// copies behave the same wherever loaded from.
+    pub fn same_file(&self, other: &Dll) -> bool {
+        self.size == other.size && self.version == other.version
+    }
+
+    pub fn folded_file(&self) -> String {
+        self.file.to_lowercase()
+    }
 }
 
 use crate::base::path_text::has_extension;
@@ -251,7 +274,18 @@ pub fn scan(load_folders: &[PathBuf], game: &HashSet<String>) -> Scanned {
         let Ok(bytes) = std::fs::read(&dll) else {
             continue;
         };
-        let Some(assembly) = crate::rimworld::dotnet::Assembly::read(&bytes) else {
+        let file = dll
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+        let assembly = crate::rimworld::dotnet::Assembly::read(&bytes);
+        found.dlls.push(Dll {
+            file,
+            size: bytes.len() as u64,
+            version: assembly.as_ref().and_then(|a| a.version()),
+        });
+        let Some(assembly) = assembly else {
             continue;
         };
         let dll: Arc<Path> = dll.into();
