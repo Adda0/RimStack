@@ -1,7 +1,7 @@
 use crate::base::error::{Error, Result};
 use crate::said;
 
-use roxmltree::{Document, Node};
+use roxmltree::Node;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -123,7 +123,9 @@ fn entry_named(entries: &[std::fs::DirEntry], name: &str) -> Option<PathBuf> {
 pub fn parse(bytes: &[u8]) -> Result<About> {
     let text =
         crate::base::xml_text::decoded(bytes).ok_or_else(|| Error::format(said!("not UTF-8")))?;
-    let doc = Document::parse(&text).map_err(|e| Error::format(said!("malformed XML: {}", e)))?;
+    let doc = crate::base::xml::parse(&text)
+        .map_err(|e| Error::format(said!("malformed XML: {}", e)))
+        .map(|(doc, _)| doc)?;
 
     let mut about = About::default();
     // Direct children only: a dependency's <packageId> is not the mod's own.
