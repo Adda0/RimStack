@@ -455,10 +455,12 @@ mod tests {
         );
     }
 
-    fn subscribe(root: &std::path::Path, id: &str, package_id: &str) {
+    fn subscribe(root: &std::path::Path, id: &str, package_id: &str, name: &str) {
         let about = root.join("workshop").join(id).join("About");
         std::fs::create_dir_all(&about).unwrap();
-        let xml = format!("<ModMetaData><packageId>{package_id}</packageId></ModMetaData>");
+        let xml = format!(
+            "<ModMetaData><name>{name}</name><packageId>{package_id}</packageId></ModMetaData>"
+        );
         std::fs::write(about.join("About.xml"), xml).unwrap();
     }
 
@@ -472,13 +474,13 @@ mod tests {
     }
 
     #[test]
-    fn a_mod_is_copied_into_the_game_s_folder_once_with_its_workshop_id() {
+    fn a_mod_is_copied_into_the_game_s_folder_once_under_its_name_as_its_workshop_twin() {
         let (tmp, app) = installed();
-        subscribe(tmp.path(), "123", "Ann.Hats");
+        subscribe(tmp.path(), "123", "Ann.Hats", "Hats: More");
         app.rescan();
         let hats = subscribed(&app, "123");
         app.copy_to_local(&[hats]).unwrap();
-        let copy = tmp.path().join("game/Mods/123");
+        let copy = tmp.path().join("game/Mods/Hats More");
         assert_eq!(
             std::fs::read_to_string(copy.join("About/PublishedFileId.txt")).unwrap(),
             "123"
@@ -493,6 +495,16 @@ mod tests {
             Kind::Refused
         );
         app.rescan();
+        let local = by_folder(&app, "Hats More");
+        let twin = subscribed(&app, "123");
+        let loaded = app.library();
+        let (library, _) = loaded.as_ref().as_ref().unwrap();
+        assert!(library.copies(local).unwrap().all.contains(&twin));
+        assert_eq!(
+            library.get(local).unwrap().source,
+            rimstack_core::rimworld::paths::Source::Local
+        );
+        drop(loaded);
         assert!(app.copy_offer(&[subscribed(&app, "123")]).ids.is_empty());
     }
 
@@ -506,7 +518,7 @@ mod tests {
         std::fs::remove_dir_all(tmp.path().join("game/Mods")).unwrap();
         symlink(&steam, tmp.path().join("game/Mods")).unwrap();
         symlink(&steam, tmp.path().join("workshop")).unwrap();
-        subscribe(tmp.path(), "123", "Ann.Hats");
+        subscribe(tmp.path(), "123", "Ann.Hats", "Hats");
         let app = crate::workspace::tests::reopened(&tmp);
         let hats = subscribed(&app, "123");
         assert_eq!(app.workshop_id(hats).as_deref(), Some("123"));
@@ -516,9 +528,9 @@ mod tests {
     #[test]
     fn of_a_selection_only_workshop_mods_without_a_copy_are_offered_and_each_is_tried() {
         let (tmp, app) = installed();
-        subscribe(tmp.path(), "123", "Ann.Hats");
-        subscribe(tmp.path(), "456", "Ann.Roads");
-        subscribe(tmp.path(), "789", "Ann.Boots");
+        subscribe(tmp.path(), "123", "Ann.Hats", "Hats");
+        subscribe(tmp.path(), "456", "Ann.Roads", "Roads");
+        subscribe(tmp.path(), "789", "Ann.Boots", "Boots");
         app.rescan();
         let (hats, roads, boots) = (
             subscribed(&app, "123"),
@@ -531,17 +543,23 @@ mod tests {
         assert_eq!(offer.title.to_string(), "Copy 2 mods to Mods folder");
         assert_eq!(
             app.copy_offer(&[hats, roads]).title.to_string(),
-            "Copy Ann.Hats to Mods folder"
+            "Copy Hats to Mods folder"
         );
-        std::fs::create_dir_all(tmp.path().join("game/Mods/789")).unwrap();
+        std::fs::create_dir_all(tmp.path().join("game/Mods/Boots")).unwrap();
         let problem = app.copy_to_local(&[hats, boots, roads, core]).unwrap_err();
         assert_eq!(problem.kind(), Kind::Refused);
         assert!(
-            problem.to_string().starts_with("3 of 4 not copied: "),
+            problem.to_string().starts_with("2 of 4 not copied: "),
             "{problem}"
         );
-        assert!(tmp.path().join("game/Mods/123/About/About.xml").is_file());
-        assert!(!tmp.path().join("game/Mods/456").exists());
+        assert!(tmp.path().join("game/Mods/Hats/About/About.xml").is_file());
+        assert!(!tmp.path().join("game/Mods/Roads").exists());
+        // The name was taken by another mod, so the copy takes a number, not a refusal.
+        assert!(
+            tmp.path()
+                .join("game/Mods/Boots (2)/About/About.xml")
+                .is_file()
+        );
     }
 
     #[test]

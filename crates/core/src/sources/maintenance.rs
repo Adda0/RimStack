@@ -1,22 +1,47 @@
 use super::redownload::{not_an_id, note_workshop_id};
 use crate::base::error::{Error, Result};
 use crate::base::sandbox;
+use crate::rimworld::id;
 use crate::rimworld::steam_log;
 use crate::rimworld::workshop::is_id;
 use crate::said;
 
 use std::path::{Path, PathBuf};
 
-/// Into a folder named by the Workshop id, as SteamCMD's downloads are, with the id noted in it.
-/// Nothing is replaced: a folder of that name refuses the copy.
+/// Named after the mod (see [`folder_name`]), ` (2)` and on when another mod has the name.
+/// Nothing is replaced: a copy of the same package id refuses; the copy keeps
+/// `About/PublishedFileId.txt` (`note_workshop_id`), so it still names its Workshop item.
 pub fn copy_to_local(mod_root: &Path, workshop_id: &str, local_mods: &Path) -> Result<PathBuf> {
     if !is_id(workshop_id) {
         return Err(not_an_id(workshop_id));
     }
-    let to = local_mods.join(workshop_id);
-    if to.exists() {
-        return Err(Error::refused(said!("{} already exists", to.display())));
+    let folder = mod_root.file_name().unwrap_or_default().to_string_lossy();
+    let about = about_of(mod_root);
+    let key = about.as_ref().map(|a| id::fold(&a.package_id));
+    let taken: Vec<(String, PathBuf)> = std::fs::read_dir(local_mods)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| (e.file_name().to_string_lossy().to_lowercase(), e.path()))
+        .collect();
+    let same_mod = taken.iter().find(|(name, path)| match &key {
+        Some(key) => about_of(path).is_some_and(|a| &id::fold(&a.package_id) == key),
+        None => *name == folder.to_lowercase(),
+    });
+    if let Some((_, there)) = same_mod {
+        return Err(Error::refused(said!("{} already exists", there.display())));
     }
+    let base = folder_name(
+        about.as_ref().and_then(|a| a.name.as_deref()),
+        about.as_ref().map(|a| a.package_id.as_str()),
+        &folder,
+    );
+    let free = |name: &String| !taken.iter().any(|(t, _)| *t == name.to_lowercase());
+    let name = std::iter::once(base.clone())
+        .chain((2..).map(|n| format!("{base} ({n})")))
+        .find(|name| free(name))
+        .unwrap_or(base);
+    let to = local_mods.join(name);
     crate::base::walk::copy(mod_root, &to)
         .map_err(|e| Error::file(&to, e))
         .and_then(|()| note_workshop_id(&to, workshop_id))
@@ -24,6 +49,37 @@ pub fn copy_to_local(mod_root: &Path, workshop_id: &str, local_mods: &Path) -> R
             let _ = std::fs::remove_dir_all(&to);
         })?;
     Ok(to)
+}
+
+fn about_of(mod_root: &Path) -> Option<crate::rimworld::about::About> {
+    let file = crate::rimworld::about::locate(mod_root)?;
+    crate::rimworld::about::parse(&std::fs::read(file).ok()?).ok()
+}
+
+const RESERVED: [&str; 22] = [
+    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+/// A folder name every system takes: the mod's name, else its package id, else `folder`.
+/// Drops `<>:"/\|?*` and control characters, trailing dots and spaces, Windows' device names;
+/// at most 80 characters.
+pub fn folder_name(name: Option<&str>, package_id: Option<&str>, folder: &str) -> String {
+    let safe = |text: &str| {
+        let kept: String = text
+            .chars()
+            .filter(|c| !c.is_control() && !"<>:\"/\\|?*".contains(*c))
+            .take(80)
+            .collect();
+        let kept = kept.trim().trim_end_matches(['.', ' ']).to_string();
+        let stem = kept.split('.').next().unwrap_or_default().trim_end();
+        (!kept.is_empty() && !RESERVED.contains(&stem.to_lowercase().as_str())).then_some(kept)
+    };
+    [name, package_id, Some(folder)]
+        .into_iter()
+        .flatten()
+        .find_map(safe)
+        .unwrap_or_else(|| "Mod".to_string())
 }
 
 /// What goes when a mod's files go but its DDS textures stay, so that the
@@ -51,7 +107,49 @@ pub fn set_mod_settings_aside(config: &Path, aside: &Path) -> Result<usize> {
             name.starts_with("Mod_") && name.ends_with(".xml")
         })
         .collect();
-    crate::base::aside::set_aside(config, aside, &settings)
+    set_aside(config, aside, &settings)
+}
+
+/// The given settings files, folder too: one bad entry moves none. Every file is copied
+/// before any is removed; `aside` must not exist yet.
+pub fn set_aside(config: &Path, aside: &Path, settings: &[PathBuf]) -> Result<usize> {
+    let failed = |e: std::io::Error| Error::file(aside, e);
+    if settings.is_empty() {
+        return Ok(0);
+    }
+    if settings.iter().any(|file| !file.is_file()) {
+        let e = std::io::Error::new(std::io::ErrorKind::NotADirectory, "not a settings file");
+        return Err(Error::file(config, e));
+    }
+    if let Some(parent) = aside.parent() {
+        std::fs::create_dir_all(parent).map_err(failed)?;
+    }
+    std::fs::create_dir(aside).map_err(failed)?;
+    let copied = settings.iter().try_for_each(|file| {
+        let to = aside.join(file.file_name().unwrap_or_default());
+        std::fs::copy(file, to).map(drop)
+    });
+    if let Err(problem) = copied {
+        let _ = std::fs::remove_dir_all(aside);
+        return Err(failed(problem));
+    }
+    for (moved, file) in settings.iter().enumerate() {
+        if let Err(problem) = std::fs::remove_file(file) {
+            let left = settings.len() - moved;
+            return Err(Error::caused(
+                crate::base::error::Kind::File,
+                said!(
+                    "Moved {} of {} settings files to {}. {} remain in Config.",
+                    moved,
+                    settings.len(),
+                    aside.display(),
+                    left
+                ),
+                problem,
+            ));
+        }
+    }
+    Ok(settings.len())
 }
 
 pub fn free_folder(base: &Path) -> PathBuf {
@@ -342,6 +440,76 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_s_folder_name_drops_what_any_system_refuses() {
+        for bad in ['<', '>', ':', '"', '/', '\\', '|', '?', '*', '\n', '\u{7}'] {
+            assert_eq!(
+                folder_name(Some(&format!("Ha{bad}rmony")), None, "1"),
+                "Harmony"
+            );
+        }
+        assert_eq!(folder_name(Some(" Roads. . "), None, "1"), "Roads");
+        assert_eq!(folder_name(Some(&"x".repeat(200)), None, "1").len(), 80);
+    }
+
+    #[test]
+    fn a_reserved_or_empty_name_falls_back_to_the_package_id_then_the_folder() {
+        assert_eq!(
+            folder_name(Some("CON"), Some("Ann.Roads"), "1"),
+            "Ann.Roads"
+        );
+        assert_eq!(folder_name(Some("nul.txt"), None, "123"), "123");
+        assert_eq!(folder_name(Some("Com1"), None, "123"), "123");
+        assert_eq!(folder_name(Some("Console"), None, "123"), "Console");
+        assert_eq!(folder_name(Some("?*"), Some(""), "123"), "123");
+        assert_eq!(folder_name(None, None, "123"), "123");
+    }
+
+    fn workshop_mod(root: &Path, folder: &str, name: &str, id: &str) -> PathBuf {
+        let at = root.join(folder);
+        std::fs::create_dir_all(at.join("About")).unwrap();
+        std::fs::write(
+            at.join("About/About.xml"),
+            format!("<ModMetaData><name>{name}</name><packageId>{id}</packageId></ModMetaData>"),
+        )
+        .unwrap();
+        at
+    }
+
+    #[test]
+    fn a_copy_is_named_after_its_mod_with_a_number_when_another_mod_has_the_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mods = tmp.path().join("Mods");
+        std::fs::create_dir_all(mods.join("harmony")).unwrap();
+        let harmony = workshop_mod(tmp.path(), "2009463077", "Harmony", "brrainz.harmony");
+        let copy = copy_to_local(&harmony, "2009463077", &mods).unwrap();
+        assert_eq!(copy, mods.join("Harmony (2)"));
+        assert_eq!(
+            std::fs::read_to_string(copy.join("About/PublishedFileId.txt")).unwrap(),
+            "2009463077"
+        );
+        let other = workshop_mod(tmp.path(), "77", "Harmony", "someone.else");
+        assert_eq!(
+            copy_to_local(&other, "77", &mods).unwrap(),
+            mods.join("Harmony (3)")
+        );
+        // Its own package id already in Mods, under any folder: no second copy.
+        let again = copy_to_local(&harmony, "2009463077", &mods).unwrap_err();
+        assert_eq!(again.kind(), crate::base::error::Kind::Refused);
+    }
+
+    #[test]
+    fn a_copy_of_a_mod_whose_package_id_is_already_local_refuses() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mods = tmp.path().join("Mods");
+        let local = workshop_mod(&mods, "Hats", "Hats: More", "ann.hats");
+        std::fs::write(local.join("About/PublishedFileId.txt"), "123").unwrap();
+        let from_workshop = workshop_mod(tmp.path(), "123", "Hats: More", "ANN.HATS");
+        let problem = copy_to_local(&from_workshop, "123", &mods).unwrap_err();
+        assert_eq!(problem.kind(), crate::base::error::Kind::Refused);
+        assert!(problem.to_string().contains("Hats"));
+    }
+
+    #[test]
     fn settings_that_cannot_all_be_copied_all_stay_where_they_are() {
         let tmp = tempfile::tempdir().unwrap();
         let config = tmp.path().join("Config");
@@ -425,6 +593,30 @@ mod tests {
             "Mod_2_B.xml"
         );
         assert_eq!(set_mod_settings_aside(tmp.path(), &aside), Ok(0));
+    }
+
+    #[test]
+    fn only_the_asked_settings_are_set_aside() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config = tmp.path().join("Config");
+        std::fs::create_dir_all(&config).unwrap();
+        for name in ["Mod_1_A.xml", "Mod_2_B.xml", "Mod_3_C.xml"] {
+            std::fs::write(config.join(name), name).unwrap();
+        }
+        let aside = tmp.path().join("aside");
+        assert_eq!(
+            set_aside(
+                tmp.path(),
+                &aside,
+                &[config.join("Mod_1_A.xml"), config.join("Mod_2_B.xml")],
+            ),
+            Ok(2)
+        );
+        assert!(config.join("Mod_3_C.xml").is_file() && !aside.join("Mod_3_C.xml").exists());
+        assert_eq!(
+            std::fs::read_to_string(aside.join("Mod_1_A.xml")).unwrap(),
+            "Mod_1_A.xml"
+        );
     }
     #[test]
     fn only_the_files_that_are_not_dds_go() {
